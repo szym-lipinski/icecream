@@ -415,7 +415,7 @@ export class GameUI {
       const dead = document.createElement('span');
       dead.className = 'card-dead-dot';
       dead.textContent = 'zajęta';
-      dead.title = 'Ta figura została już odwrócona na gotowej kupce';
+      dead.title = 'Ta figura została już odwrócona na gotowym stosie';
       btn.appendChild(dead);
     }
 
@@ -484,9 +484,9 @@ export class GameUI {
         'aria-label',
         isActive
           ? isCompleteHeld
-            ? `Odwróć gotową kupkę ${pile.index + 1}`
-            : `Odłóż kupkę ${pile.index + 1}`
-          : `Podnieś kupkę ${pile.index + 1}`
+            ? `Odwróć gotowy stos ${pile.index + 1}`
+            : `Odłóż stos ${pile.index + 1}`
+          : `Podnieś stos ${pile.index + 1}`
       );
       slot.addEventListener('click', () => this.handlers.onPileClick(pile.index));
       slot.addEventListener('keydown', (e) => {
@@ -584,24 +584,24 @@ export class GameUI {
     this.el.handPanel.classList.toggle('is-complete', playerCompleteHeld);
 
     if (!activePlayerPile) {
-      this.el.handLabel.textContent = 'W ręce: brak kupki';
+      this.el.handLabel.textContent = 'W ręce: brak stosu';
       this.el.btnFlip.classList.add('hidden');
       this.el.btnPutdown.classList.add('hidden');
       const empty = document.createElement('div');
       empty.className = 'hand-empty-state';
       empty.innerHTML = `
-        <div>Kliknij jedną z Twoich kupek poniżej, aby wziąć ją do ręki</div>
+        <div>Kliknij jeden z Twoich stosów poniżej, aby wziąć go do ręki</div>
         <span>Możesz też użyć klawiszy 1–6</span>
       `;
       this.el.handCards.appendChild(empty);
     } else {
       const pileNum = activePlayerPile.index + 1;
       if (playerCompleteHeld) {
-        this.el.handLabel.textContent = `Kupka #${pileNum} gotowa! (4× ${activePlayerPile.cards[0].rank})`;
+        this.el.handLabel.textContent = `Stos #${pileNum} gotowy! (4× ${activePlayerPile.cards[0].rank})`;
         this.el.btnFlip.classList.remove('hidden');
         this.el.btnPutdown.classList.add('hidden');
       } else {
-        this.el.handLabel.textContent = `W ręce: kupka #${pileNum}`;
+        this.el.handLabel.textContent = `W ręce: stos #${pileNum}`;
         this.el.btnFlip.classList.add('hidden');
         this.el.btnPutdown.classList.remove('hidden');
       }
@@ -656,10 +656,10 @@ export class GameUI {
     }
 
     if (!activePlayerPile) {
-      this.el.selectionReadout.textContent = 'Wybierz kupkę (1–6), aby wymienić karty';
+      this.el.selectionReadout.textContent = 'Wybierz stos (1–6), aby wymienić karty';
     } else if (playerCompleteHeld) {
       this.el.selectionReadout.innerHTML =
-        '<strong>Świetnie!</strong> Masz 4 takie same karty — odwróć kupkę!';
+        '<strong>Świetnie!</strong> Masz 4 takie same karty — odwróć stos!';
     } else if (hCount === 0 && tCount === 0) {
       this.el.selectionReadout.textContent =
         'Zaznacz karty w ręce i na stole (lub przeciągnij 1↔1)';
@@ -701,7 +701,7 @@ export class GameUI {
     if (winner === 'player') {
       this.el.endEmoji.textContent = '♛';
       this.el.endTitle.textContent = 'Wygrałeś!';
-      this.el.endSubtitle.textContent = `Pokonałeś bota (${diffCfg.label}) i odwróciłeś wszystkie 6 kupek!`;
+      this.el.endSubtitle.textContent = `Pokonałeś bota (${diffCfg.label}) i odwróciłeś wszystkie 6 stosów!`;
       this.launchConfetti();
     } else {
       this.el.endEmoji.textContent = '♠';

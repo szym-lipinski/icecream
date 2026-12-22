@@ -7,27 +7,27 @@ Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem.
 ## 🎮 Zasady gry
 
 1. W grze używana jest standardowa talia **52 kart** (4 kolory × 13 figur: A, 2–10, J, Q, K).
-2. Obaj gracze otrzymują po **6 zakrytych kupek** po **4 karty** każda (24 karty na gracza).
+2. Obaj gracze otrzymują po **6 zakrytych stosów** po **4 karty** każdy (24 karty na gracza).
 3. Pozostałe **4 karty** leżą **odkryte na środku stołu** — są wspólne dla obu graczy.
-4. Celem gry jest skompletowanie wszystkich **6 kupek** tak, aby każda kupka zawierała **4 karty o tym samym numerze/figurze**.
-5. W jednej chwili w ręce możesz trzymać **tylko jedną kupkę**.
+4. Celem gry jest skompletowanie wszystkich **6 stosów** tak, aby każdy stos zawierał **4 karty o tym samym numerze/figurze**.
+5. W jednej chwili w ręce możesz trzymać **tylko jeden stos**.
 6. Karty wymieniasz poprzez szybkie oddanie dowolnej liczby kart (1–4) z ręki na stół i wzięcie **dokładnie takiej samej liczby** kart ze stołu do ręki.
-7. Gdy kupka w ręce ma 4 identyczne karty, należy ją **odwrócić**, aby pokazać wszystkim, jaką figurę udało się zebrać.
-8. W momencie skompletowania wszystkich **6 kupek** ostatnia gotowa kupka odwraca się automatycznie i natychmiast wygrywasz!
+7. Gdy stos w ręce ma 4 identyczne karty, należy go **odwrócić**, aby pokazać wszystkim, jaką figurę udało się zebrać.
+8. W momencie skompletowania wszystkich **6 stosów** ostatni gotowy stos odwraca się automatycznie i natychmiast wygrywasz!
 
 ## ⌨️ Sterowanie
 
-- **Kliknięcie kupki** lub klawisze **`1`–`6`** — podnieś kupkę do ręki (ponowne kliknięcie lub **`Esc`** odkłada ją na miejsce).
+- **Kliknięcie stosu** lub klawisze **`1`–`6`** — podnieś stos do ręki (ponowne kliknięcie lub **`Esc`** odkłada go na miejsce).
 - **Wybór wielu kart** — kliknij 1–4 karty w ręce oraz tyle samo kart na stole, a następnie kliknij **„Wymień”** lub naciśnij **`Spacja`** / **`Enter`**.
 - **Szybka wymiana 1↔1** — przeciągnij kartę z ręki bezpośrednio na wybraną kartę na stole **lub** kliknij dwukrotnie kartę na stole, gdy w ręce zaznaczona jest dokładnie jedna karta.
-- **Odwrócenie gotowej kupki** — kliknij przycisk **„Odwróć kupkę!”**, kliknij jej slot albo naciśnij **`Spacja`** / **`F`**.
+- **Odwrócenie gotowego stosu** — kliknij przycisk **„Odwróć stos!”**, kliknij jego slot albo naciśnij **`Spacja`** / **`F`**.
 - **Przełącznik widoku** — przycisk **„Widok: Wachlarz / Stół”** pozwala przełączać układ Twoich kart między kartami trzymanymi w dłoni a płaskim układem na stole.
 - **Pauza / Zasady** — przycisk **Zasady** (zatrzymuje grę na czas czytania).
 
 ## 🤖 Poziomy bota
 
 - **Łatwy (Spokojny)** — wolniejsze reakcje i wymiana po 1 karcie naraz.
-- **Średni (Klasyczny)** — zapamiętuje przeglądane kupki i wymienia maks. 2 karty naraz.
+- **Średni (Klasyczny)** — zapamiętuje przeglądane stosy i wymienia maks. 2 karty naraz.
 - **Trudny (Szybki)** — szybsze reakcje, lepsza pamięć i omijanie figur już odwróconych, maks. 2 karty naraz (przy odświeżaniu stołu zawsze po 1 karcie). Przed ostatnią wymianą dającą botowi wygraną następuje krótkie opóźnienie, dające szansę na kontrę.
 
 ## 🚀 Uruchomienie lokalne

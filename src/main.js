@@ -112,7 +112,7 @@ function handleGameEvent(evt) {
       ui.markHandFlash(evt.handIndices);
       sound.swapPlayer(evt.handIndices.length);
       if (evt.completedNow && game.status === 'playing') {
-        ui.showToast('Kupka gotowa! Kliknij „Odwróć kupkę!”', 2600);
+        ui.showToast('Stos gotowy! Kliknij „Odwróć stos!”', 2600);
         sound.completeReady();
       }
     }
@@ -131,14 +131,14 @@ function handleGameEvent(evt) {
       clearSelection();
       ui.showToast(
         evt.autoWin
-          ? 'Wszystkie 6 kupek gotowe! Wygrałeś!'
+          ? 'Wszystkie 6 stosów gotowe! Wygrałeś!'
           : `Odwrócono 4× ${evt.rank}! (${evt.completedCount}/6)`
       );
     } else {
       sound.flipBot();
       ui.showToast(
         evt.autoWin
-          ? 'Bot skompletował wszystkie 6 kupek!'
+          ? 'Bot skompletował wszystkie 6 stosów!'
           : `Bot odwrócił 4× ${evt.rank}! (${evt.completedCount}/6)`
       );
     }
@@ -206,7 +206,7 @@ function handlePileClick(pileIndex) {
     const picked = game.getActivePile('player');
     if (picked && isPileComplete(picked.cards)) {
       sound.completeReady();
-      ui.showToast('Masz gotową kupkę! Odwróć ją!', 2400);
+      ui.showToast('Masz gotowy stos! Odwróć go!', 2400);
     }
   }
 }
@@ -235,11 +235,11 @@ function handleTableCardClick(cardIndex) {
   if (game.status !== 'playing') return;
   const active = game.getActivePile('player');
   if (!active) {
-    ui.showToast('Najpierw podnieś kupkę (1–6)!');
+    ui.showToast('Najpierw podnieś stos (1–6)!');
     return;
   }
   if (isPileComplete(active.cards)) {
-    ui.showToast('Najpierw odwróć gotową kupkę!');
+    ui.showToast('Najpierw odwróć gotowy stos!');
     return;
   }
 
@@ -322,8 +322,8 @@ function startNewGame(difficulty = selectedDifficulty) {
   ui.hideStartModal();
   ui.hideEndModal();
   ui.hideRulesModal();
-  ui.setBotStatus('Start! Rozgląda się po kupkach...');
-  ui.showToast('Start! Kliknij kupkę 1–6', 1800);
+  ui.setBotStatus('Start! Rozgląda się po stosach...');
+  ui.showToast('Start! Kliknij stos 1–6', 1800);
   sound.ensureContext();
   bot.start();
   startTimer();

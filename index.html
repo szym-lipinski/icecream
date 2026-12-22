@@ -6,7 +6,7 @@
     <title>icecream — klasyczna gra karciana z botem</title>
     <meta
       name="description"
-      content="icecream to klasyczna, przeglądarkowa gra karciana open source, w której rywalizujesz z botem o skompletowanie 6 kupek po 4 identyczne karty."
+      content="icecream to klasyczna, przeglądarkowa gra karciana open source, w której rywalizujesz z botem o skompletowanie 6 stosów po 4 identyczne karty."
     />
     <link
       rel="icon"
@@ -62,7 +62,7 @@
 
       <main class="board" id="board">
         <!-- Bot Zone -->
-        <section class="zone bot-zone" aria-label="Kupki bota">
+        <section class="zone bot-zone" aria-label="Stosy bota">
           <div class="zone-header">
             <div class="zone-title">
               <span class="dot dot-bot"></span>
@@ -84,7 +84,7 @@
             <div id="table-cards" class="cards-row table-cards-row"></div>
             <div class="action-bar" id="action-bar">
               <div class="selection-readout" id="selection-readout">
-                Wybierz kupkę (1–6), aby zacząć
+                Wybierz stos (1–6), aby zacząć
               </div>
               <div class="action-buttons">
                 <button id="btn-clear" class="btn btn-ghost btn-sm" type="button" disabled>
@@ -104,11 +104,11 @@
             <div class="hand-header">
               <div class="hand-title">
                 <span class="dot dot-player"></span>
-                <span id="hand-label">W ręce: brak kupki</span>
+                <span id="hand-label">W ręce: brak stosu</span>
               </div>
               <div class="hand-actions">
                 <button id="btn-flip" class="btn btn-gold btn-sm hidden" type="button">
-                  Odwróć kupkę! <span class="kbd">Spacja</span>
+                  Odwróć stos! <span class="kbd">Spacja</span>
                 </button>
                 <button id="btn-putdown" class="btn btn-ghost btn-sm hidden" type="button">
                   Odłóż <span class="kbd">Esc</span>
@@ -120,7 +120,7 @@
 
           <div class="zone-header player-piles-header">
             <div class="zone-title">
-              <span>Twoje kupki</span>
+              <span>Twoje stosy</span>
               <span class="subtle-hint">Kliknij lub użyj klawiszy 1–6</span>
             </div>
           </div>
@@ -142,13 +142,13 @@
           <h1>icecream</h1>
         </div>
         <p class="hero-subtitle">
-          Klasyczna gra karciana przeciwko botowi — skompletuj 6 kupek po 4 identyczne karty!
+          Klasyczna gra karciana przeciwko botowi — skompletuj 6 stosów po 4 identyczne karty!
         </p>
 
         <ul class="quick-rules">
-          <li><strong>6 kupek po 4 karty</strong> dla Ciebie i bota + <strong>4 odkryte</strong> na środku stołu.</li>
-          <li>Naraz trzymasz <strong>jedną kupkę w ręce</strong>. Wymieniaj 1–4 karty na taką samą liczbę ze stołu.</li>
-          <li>Gotową kupkę (4 takie same numery) <strong>odwróć</strong>, żeby pokazać, co w niej jest.</li>
+          <li><strong>6 stosów po 4 karty</strong> dla Ciebie i bota + <strong>4 odkryte</strong> na środku stołu.</li>
+          <li>Naraz trzymasz <strong>jeden stos w ręce</strong>. Wymieniaj 1–4 karty na taką samą liczbę ze stołu.</li>
+          <li>Gotowy stos (4 takie same numery) <strong>odwróć</strong>, żeby pokazać, co w nim jest.</li>
         </ul>
 
         <div class="difficulty-block">
@@ -189,20 +189,20 @@
         <div class="rules-content">
           <p>
             Gra korzysta z pełnej talii <strong>52 kart</strong> (A, 2–10, J, Q, K).
-            Ty i bot otrzymujecie po <strong>6 zakrytych kupek</strong> po 4 karty, a pozostałe
+            Ty i bot otrzymujecie po <strong>6 zakrytych stosów</strong> po 4 karty, a pozostałe
             <strong>4 karty</strong> leżą odkryte między wami.
           </p>
           <h3>Cel gry</h3>
           <p>
-            Skompletuj wszystkie <strong>6 kupek</strong>, tak aby w każdej znalazły się
-            4 karty o tym samym numerze/figurze, i <strong>odwróć</strong> każdą gotową kupkę.
+            Skompletuj wszystkie <strong>6 stosów</strong>, tak aby w każdym znalazły się
+            4 karty o tym samym numerze/figurze, i <strong>odwróć</strong> każdy gotowy stos.
           </p>
           <h3>Sterowanie</h3>
           <ul>
-            <li>Kliknij kupkę lub naciśnij <strong>1–6</strong>, aby wziąć ją do ręki.</li>
+            <li>Kliknij stos lub naciśnij <strong>1–6</strong>, aby wziąć go do ręki.</li>
             <li>Zaznacz 1–4 karty w ręce i tyle samo na stole, potem kliknij <strong>Wymień</strong> lub naciśnij <strong>Spację</strong>.</li>
             <li>Do szybkiej wymiany <strong>1↔1</strong> możesz <strong>przeciągnąć</strong> kartę z ręki prosto na kartę na stole (lub kliknąć ją dwukrotnie na stole, gdy masz zaznaczoną 1 kartę w ręce).</li>
-            <li>Gdy zbierzesz 4 identyczne karty, kliknij <strong>Odwróć kupkę!</strong> (lub <strong>Spacja</strong> / <strong>F</strong>), aby ją odkryć.</li>
+            <li>Gdy zbierzesz 4 identyczne karty, kliknij <strong>Odwróć stos!</strong> (lub <strong>Spacja</strong> / <strong>F</strong>), aby go odkryć.</li>
             <li>Karty z odznaką w ręce (np. <strong>×2</strong>) tworzą już parę lub trójkę. Zielone podświetlenie na stole wskazuje pasującą figurę.</li>
           </ul>
           <p class="pause-note">Gra jest zatrzymana, gdy to okno jest otwarte.</p>

@@ -292,7 +292,7 @@ export class IcecreamBot {
       );
       if (targetPile && otherFiveDone && isPileComplete(targetPile.cards) && !this.pendingWinningPickArmed) {
         this.pendingWinningPickArmed = true;
-        this.emitStatus(`Bot sięga po ostatnią kupkę #${targetIdx + 1}...`);
+        this.emitStatus(`Bot sięga po ostatni stos #${targetIdx + 1}...`);
         return randBetween(cfg.winningSwapDelayMs[0], cfg.winningSwapDelayMs[1], this.rng);
       }
       this.pendingWinningPickArmed = false;
@@ -302,7 +302,7 @@ export class IcecreamBot {
 
       const pile = this.game.getPile(this.side, targetIdx);
       this.rememberPile(targetIdx, pile.cards);
-      this.emitStatus(`Bot przegląda kupkę #${targetIdx + 1}`);
+      this.emitStatus(`Bot przegląda stos #${targetIdx + 1}`);
 
       if (isPileComplete(pile.cards)) {
         return randBetween(cfg.flipDelayMs[0], cfg.flipDelayMs[1], this.rng);
@@ -320,7 +320,7 @@ export class IcecreamBot {
         this.stagnation = 0;
         this.consecutiveNoMatchPicks = 0;
         this.recentChurnPiles = [];
-        this.emitStatus(`Bot odwrócił gotową kupkę (${res.rank})`);
+        this.emitStatus(`Bot odwrócił gotowy stos (${res.rank})`);
       }
       return randBetween(cfg.pickDelayMs[0], cfg.pickDelayMs[1], this.rng);
     }
@@ -369,7 +369,7 @@ export class IcecreamBot {
         if (this.isWinningSwap(activePile, hIdx, tIdx)) {
           if (!this.pendingWinningSwapArmed) {
             this.pendingWinningSwapArmed = true;
-            this.emitStatus(`Bot szykuje ostatnią wymianę (kupka #${activePile.index + 1})...`);
+            this.emitStatus(`Bot szykuje ostatnią wymianę (stos #${activePile.index + 1})...`);
             return randBetween(cfg.winningSwapDelayMs[0], cfg.winningSwapDelayMs[1], this.rng);
           }
         }
@@ -382,8 +382,8 @@ export class IcecreamBot {
           this.rememberPile(activePile.index, activePile.cards);
           this.emitStatus(
             swapCount === 1
-              ? `Bot wymienił 1 kartę (kupka #${activePile.index + 1})`
-              : `Bot wymienił ${swapCount} karty (kupka #${activePile.index + 1})`
+              ? `Bot wymienił 1 kartę (stos #${activePile.index + 1})`
+              : `Bot wymienił ${swapCount} karty (stos #${activePile.index + 1})`
           );
           if (res.completedNow) {
             return randBetween(cfg.flipDelayMs[0], cfg.flipDelayMs[1], this.rng);
@@ -402,7 +402,7 @@ export class IcecreamBot {
     ) {
       this.markChurn(activePile.index);
       this.game.putDownPile(this.side);
-      this.emitStatus(`Bot odkłada kupkę #${activePile.index + 1}`);
+      this.emitStatus(`Bot odkłada stos #${activePile.index + 1}`);
       return randBetween(cfg.putDownDelayMs[0], cfg.putDownDelayMs[1], this.rng);
     }
 
@@ -451,7 +451,7 @@ export class IcecreamBot {
     if (this.isWinningSwap(activePile, hIdx, tIdx)) {
       if (!this.pendingWinningSwapArmed) {
         this.pendingWinningSwapArmed = true;
-        this.emitStatus(`Bot szykuje ostatnią wymianę (kupka #${activePile.index + 1})...`);
+        this.emitStatus(`Bot szykuje ostatnią wymianę (stos #${activePile.index + 1})...`);
         return randBetween(cfg.winningSwapDelayMs[0], cfg.winningSwapDelayMs[1], this.rng);
       }
     }
@@ -462,7 +462,7 @@ export class IcecreamBot {
       this.consecutiveNoMatchPicks = 0;
       this.rememberPile(activePile.index, activePile.cards);
       this.markChurn(activePile.index);
-      this.emitStatus(`Bot wymienił 1 kartę (kupka #${activePile.index + 1})`);
+      this.emitStatus(`Bot wymienił 1 kartę (stos #${activePile.index + 1})`);
       if (res.completedNow) {
         return randBetween(cfg.flipDelayMs[0], cfg.flipDelayMs[1], this.rng);
       }
