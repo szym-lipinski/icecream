@@ -1,0 +1,80 @@
+# ♠ icecream
+
+👉 **Zagraj w przeglądarce:** [https://szym-lipinski.github.io/icecream/](https://szym-lipinski.github.io/icecream/)
+
+Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem. Projekt jest **open source** (licencja MIT) i hostowany na **GitHub Pages** bez żadnego kroku budowania.
+
+## 🎮 Zasady gry
+
+1. W grze używana jest standardowa talia **52 kart** (4 kolory × 13 figur: A, 2–10, J, Q, K).
+2. Obaj gracze otrzymują po **6 zakrytych kupek** po **4 karty** każda (24 karty na gracza).
+3. Pozostałe **4 karty** leżą **odkryte na środku stołu** — są wspólne dla obu graczy.
+4. Celem gry jest skompletowanie wszystkich **6 kupek** tak, aby każda kupka zawierała **4 karty o tym samym numerze/figurze**.
+5. W jednej chwili w ręce możesz trzymać **tylko jedną kupkę**.
+6. Karty wymieniasz poprzez szybkie oddanie dowolnej liczby kart (1–4) z ręki na stół i wzięcie **dokładnie takiej samej liczby** kart ze stołu do ręki.
+7. Gdy kupka w ręce ma 4 identyczne karty, należy ją **odwrócić**, aby pokazać wszystkim, jaką figurę udało się zebrać.
+8. W momencie skompletowania wszystkich **6 kupek** ostatnia gotowa kupka odwraca się automatycznie i natychmiast wygrywasz!
+
+## ⌨️ Sterowanie
+
+- **Kliknięcie kupki** lub klawisze **`1`–`6`** — podnieś kupkę do ręki (ponowne kliknięcie lub **`Esc`** odkłada ją na miejsce).
+- **Wybór wielu kart** — kliknij 1–4 karty w ręce oraz tyle samo kart na stole, a następnie kliknij **„Wymień”** lub naciśnij **`Spacja`** / **`Enter`**.
+- **Szybka wymiana 1↔1** — przeciągnij kartę z ręki bezpośrednio na wybraną kartę na stole **lub** kliknij dwukrotnie kartę na stole, gdy w ręce zaznaczona jest dokładnie jedna karta.
+- **Odwrócenie gotowej kupki** — kliknij przycisk **„Odwróć kupkę!”**, kliknij jej slot albo naciśnij **`Spacja`** / **`F`**.
+- **Przełącznik widoku** — przycisk **„Widok: Wachlarz / Stół”** pozwala przełączać układ Twoich kart między kartami trzymanymi w dłoni a płaskim układem na stole.
+- **Pauza / Zasady** — przycisk **Zasady** (zatrzymuje grę na czas czytania).
+
+## 🤖 Poziomy bota
+
+- **Łatwy (Spokojny)** — wolniejsze reakcje i wymiana po 1 karcie naraz.
+- **Średni (Klasyczny)** — zapamiętuje przeglądane kupki i wymienia maks. 2 karty naraz.
+- **Trudny (Szybki)** — szybsze reakcje, lepsza pamięć i omijanie figur już odwróconych, maks. 2 karty naraz (przy odświeżaniu stołu zawsze po 1 karcie). Przed ostatnią wymianą dającą botowi wygraną następuje krótkie opóźnienie, dające szansę na kontrę.
+
+## 🚀 Uruchomienie lokalne
+
+Projekt nie wymaga `npm install` ani procesu budowania — wystarczy dowolny lokalny serwer statyczny:
+
+```bash
+# Python 3
+python3 -m http.server 8000
+```
+
+Następnie otwórz `http://localhost:8000` w przeglądarce.
+
+## 🌐 Wdrożenie na GitHub Pages
+
+1. Utwórz nowe repozytorium na GitHubie (np. `icecream`) i wypchnij do niego pliki tego projektu.
+2. W repozytorium przejdź do **Settings → Pages**.
+3. W sekcji **Build and deployment** wybierz:
+   - **Source**: `GitHub Actions` (repozytorium zawiera gotowy plik `.github/workflows/pages.yml`), **lub**
+   - **Source**: `Deploy from a branch`, gałąź `main`, folder `/ (root)`.
+4. Po chwili gra będzie dostępna pod adresem `https://<twoja-nazwa>.github.io/icecream/`.
+
+## 📁 Struktura projektu
+
+```text
+├── index.html                    # Główny dokument HTML
+├── style.css                     # Style, animacje i motyw graficzny
+├── src/
+│   ├── main.js                   # Inicjalizacja aplikacji i pętla gry
+│   ├── game.js                   # Stan gry, talia i atomowe operacje na kartach
+│   ├── bot.js                    # Sztuczna inteligencja bota (3 poziomy)
+│   ├── ui.js                     # Renderowanie kart, drag & drop, modale
+│   └── audio.js                  # Syntezowane dźwięki Web Audio API
+├── tests/
+│   └── verify.mjs                # Testy integralności logiki gry (Node.js)
+├── .github/workflows/pages.yml   # Automatyczne wdrożenie na GitHub Pages
+└── LICENSE                       # Licencja MIT
+```
+
+## 🧪 Testy
+
+Aby uruchomić testy logiki gry i symulację partii bot vs bot (wymaga Node.js 18+):
+
+```bash
+node tests/verify.mjs
+```
+
+## 📄 Licencja
+
+Ten projekt jest udostępniany na licencji [MIT](LICENSE).

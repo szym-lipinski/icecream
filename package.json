@@ -1,0 +1,11 @@
+{
+  "name": "icecream-card-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Prosta przeglądarkowa gra karciana open source z botem, gotowa pod GitHub Pages.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/verify.mjs"
+  }
+}

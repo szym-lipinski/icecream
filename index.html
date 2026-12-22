@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>icecream — klasyczna gra karciana z botem</title>
+    <meta
+      name="description"
+      content="icecream to klasyczna, przeglądarkowa gra karciana open source, w której rywalizujesz z botem o skompletowanie 6 kupek po 4 identyczne karty."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='4' width='44' height='56' rx='6' fill='%23fdfbf6' stroke='%23c8a45a' stroke-width='3'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='34' text-anchor='middle' fill='%23161a1d'%3E%E2%99%A0%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+    <div id="icecream-banner" class="icecream-banner hidden" role="status" aria-live="assertive">
+      <div class="icecream-shockwave" aria-hidden="true"></div>
+      <div class="icecream-plaque">
+        <span class="icecream-word">ICECREAM</span>
+      </div>
+    </div>
+    <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <svg class="brand-icon" viewBox="0 0 40 40" width="28" height="28" aria-hidden="true">
+            <rect x="6" y="4" width="22" height="30" rx="3.5" fill="#fdfbf6" stroke="#c8a45a" stroke-width="1.6" transform="rotate(-7 17 19)" />
+            <rect x="13" y="6" width="22" height="30" rx="3.5" fill="#fdfbf6" stroke="#c8a45a" stroke-width="1.6" transform="rotate(6 24 21)" />
+            <text x="24" y="26" font-family="Georgia, serif" font-size="16" font-weight="700" text-anchor="middle" fill="#b81d2c">♦</text>
+          </svg>
+          <span class="brand-name">icecream</span>
+        </div>
+
+        <div class="scoreboard" aria-live="polite">
+          <div class="score-pill score-player">
+            <span class="score-label">Ty</span>
+            <strong id="player-score">0/6</strong>
+          </div>
+          <div class="timer-pill" id="game-timer" title="Czas rozgrywki">00:00</div>
+          <div class="score-pill score-bot">
+            <span class="score-label">Bot</span>
+            <strong id="bot-score">0/6</strong>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btn-view-toggle" class="text-btn" type="button" title="Zmień układ kart w ręce">
+            Wachlarz
+          </button>
+          <button id="btn-sound" class="icon-btn" type="button" title="Wycisz dźwięk" aria-label="Przełącz dźwięk">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+          </button>
+          <button id="btn-rules" class="text-btn" type="button">Zasady</button>
+          <button id="btn-restart" class="text-btn" type="button">Nowa gra</button>
+        </div>
+      </header>
+
+      <main class="board" id="board">
+        <!-- Bot Zone -->
+        <section class="zone bot-zone" aria-label="Kupki bota">
+          <div class="zone-header">
+            <div class="zone-title">
+              <span class="dot dot-bot"></span>
+              <span>Bot</span>
+              <span id="bot-difficulty-badge" class="pill-tag">Średni</span>
+            </div>
+            <div id="bot-status" class="bot-status" aria-live="polite">Gotowy do gry</div>
+          </div>
+          <div id="bot-piles" class="piles-row bot-piles-row"></div>
+        </section>
+
+        <!-- Center Table Zone -->
+        <section class="zone table-zone" aria-label="Karty na stole">
+          <div class="table-surface">
+            <div class="table-header-line">
+              <span class="table-caption">Stół (4 wspólne karty)</span>
+              <span id="toast-banner" class="toast-banner" role="status" aria-live="polite"></span>
+            </div>
+            <div id="table-cards" class="cards-row table-cards-row"></div>
+            <div class="action-bar" id="action-bar">
+              <div class="selection-readout" id="selection-readout">
+                Wybierz kupkę (1–6), aby zacząć
+              </div>
+              <div class="action-buttons">
+                <button id="btn-clear" class="btn btn-ghost btn-sm" type="button" disabled>
+                  Wyczyść
+                </button>
+                <button id="btn-swap" class="btn btn-accent btn-sm" type="button" disabled>
+                  Wymień <span class="kbd">Spacja</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Player Zone -->
+        <section class="zone player-zone" aria-label="Twoja strefa">
+          <div class="hand-panel" id="hand-panel">
+            <div class="hand-header">
+              <div class="hand-title">
+                <span class="dot dot-player"></span>
+                <span id="hand-label">W ręce: brak kupki</span>
+              </div>
+              <div class="hand-actions">
+                <button id="btn-flip" class="btn btn-gold btn-sm hidden" type="button">
+                  Odwróć kupkę! <span class="kbd">Spacja</span>
+                </button>
+                <button id="btn-putdown" class="btn btn-ghost btn-sm hidden" type="button">
+                  Odłóż <span class="kbd">Esc</span>
+                </button>
+              </div>
+            </div>
+            <div id="hand-cards" class="cards-row hand-cards-row"></div>
+          </div>
+
+          <div class="zone-header player-piles-header">
+            <div class="zone-title">
+              <span>Twoje kupki</span>
+              <span class="subtle-hint">Kliknij lub użyj klawiszy 1–6</span>
+            </div>
+          </div>
+          <div id="player-piles" class="piles-row player-piles-row"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="modal-backdrop">
+      <div class="modal-card start-card">
+        <div class="hero-logo">
+          <svg viewBox="0 0 64 56" width="54" height="48" aria-hidden="true">
+            <rect x="8" y="6" width="30" height="42" rx="4.5" fill="#fdfbf6" stroke="#c8a45a" stroke-width="2" transform="rotate(-11 23 27)" />
+            <text x="20" y="34" font-family="Georgia, serif" font-size="22" font-weight="700" text-anchor="middle" fill="#161a1d" transform="rotate(-11 23 27)">♠</text>
+            <rect x="26" y="7" width="30" height="42" rx="4.5" fill="#fdfbf6" stroke="#c8a45a" stroke-width="2" transform="rotate(9 41 28)" />
+            <text x="41" y="35" font-family="Georgia, serif" font-size="22" font-weight="700" text-anchor="middle" fill="#b81d2c" transform="rotate(9 41 28)">♥</text>
+          </svg>
+          <h1>icecream</h1>
+        </div>
+        <p class="hero-subtitle">
+          Klasyczna gra karciana przeciwko botowi — skompletuj 6 kupek po 4 identyczne karty!
+        </p>
+
+        <ul class="quick-rules">
+          <li><strong>6 kupek po 4 karty</strong> dla Ciebie i bota + <strong>4 odkryte</strong> na środku stołu.</li>
+          <li>Naraz trzymasz <strong>jedną kupkę w ręce</strong>. Wymieniaj 1–4 karty na taką samą liczbę ze stołu.</li>
+          <li>Gotową kupkę (4 takie same numery) <strong>odwróć</strong>, żeby pokazać, co w niej jest.</li>
+        </ul>
+
+        <div class="difficulty-block">
+          <div class="difficulty-label">Poziom bota</div>
+          <div class="difficulty-grid" id="start-difficulty-grid" role="radiogroup" aria-label="Poziom trudności bota">
+            <button type="button" class="diff-btn" data-diff="easy">
+              <strong>Łatwy</strong>
+              <span>Spokojny</span>
+            </button>
+            <button type="button" class="diff-btn selected" data-diff="medium">
+              <strong>Średni</strong>
+              <span>Klasyczny</span>
+            </button>
+            <button type="button" class="diff-btn" data-diff="hard">
+              <strong>Trudny</strong>
+              <span>Szybki</span>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-play" class="btn btn-primary btn-lg" type="button">
+          Graj!
+        </button>
+
+        <div class="modal-footer-meta">
+          <span id="best-time-label"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rules Modal -->
+    <div id="rules-overlay" class="modal-backdrop hidden">
+      <div class="modal-card rules-card">
+        <div class="modal-header-row">
+          <h2>Zasady gry icecream</h2>
+          <button id="btn-close-rules" class="icon-btn" type="button" aria-label="Zamknij">✕</button>
+        </div>
+        <div class="rules-content">
+          <p>
+            Gra korzysta z pełnej talii <strong>52 kart</strong> (A, 2–10, J, Q, K).
+            Ty i bot otrzymujecie po <strong>6 zakrytych kupek</strong> po 4 karty, a pozostałe
+            <strong>4 karty</strong> leżą odkryte między wami.
+          </p>
+          <h3>Cel gry</h3>
+          <p>
+            Skompletuj wszystkie <strong>6 kupek</strong>, tak aby w każdej znalazły się
+            4 karty o tym samym numerze/figurze, i <strong>odwróć</strong> każdą gotową kupkę.
+          </p>
+          <h3>Sterowanie</h3>
+          <ul>
+            <li>Kliknij kupkę lub naciśnij <strong>1–6</strong>, aby wziąć ją do ręki.</li>
+            <li>Zaznacz 1–4 karty w ręce i tyle samo na stole, potem kliknij <strong>Wymień</strong> lub naciśnij <strong>Spację</strong>.</li>
+            <li>Do szybkiej wymiany <strong>1↔1</strong> możesz <strong>przeciągnąć</strong> kartę z ręki prosto na kartę na stole (lub kliknąć ją dwukrotnie na stole, gdy masz zaznaczoną 1 kartę w ręce).</li>
+            <li>Gdy zbierzesz 4 identyczne karty, kliknij <strong>Odwróć kupkę!</strong> (lub <strong>Spacja</strong> / <strong>F</strong>), aby ją odkryć.</li>
+            <li>Karty z odznaką w ręce (np. <strong>×2</strong>) tworzą już parę lub trójkę. Zielone podświetlenie na stole wskazuje pasującą figurę.</li>
+          </ul>
+          <p class="pause-note">Gra jest zatrzymana, gdy to okno jest otwarte.</p>
+        </div>
+        <button id="btn-resume-rules" class="btn btn-primary" type="button">Wróć do gry</button>
+      </div>
+    </div>
+
+    <!-- End Game Modal -->
+    <div id="end-overlay" class="modal-backdrop hidden">
+      <div class="modal-card end-card">
+        <div id="end-emoji" class="end-emblem" aria-hidden="true">♠</div>
+        <h2 id="end-title">Wygrałeś!</h2>
+        <p id="end-subtitle" class="hero-subtitle"></p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span>Czas</span>
+            <strong id="stat-time">00:00</strong>
+          </div>
+          <div class="stat-box">
+            <span>Wynik</span>
+            <strong id="stat-score">6 : 4</strong>
+          </div>
+          <div class="stat-box">
+            <span>Twoje wymiany</span>
+            <strong id="stat-swaps">0</strong>
+          </div>
+          <div class="stat-box">
+            <span>Rekord</span>
+            <strong id="stat-best">—</strong>
+          </div>
+        </div>
+
+        <div class="end-actions">
+          <button id="btn-play-again" class="btn btn-primary btn-lg" type="button">
+            Zagraj ponownie
+          </button>
+          <button id="btn-change-diff" class="btn btn-ghost" type="button">
+            Zmień poziom
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
