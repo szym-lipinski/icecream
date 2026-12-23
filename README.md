@@ -41,6 +41,8 @@ Gra obsługuje rozgrywkę online wzorowaną na architekturze **Pathball**:
 - **Utwórz prywatny pokój** — tworzy pokój z 4-znakowym kodem wyświetlanym nad planszą (kliknięcie kopiuje kod do schowka).
 - **Dołącz kodem** — dołączenie do prywatnego pokoju znajomego po wpisaniu 4-znakowego kodu.
 - **Atomowe wymiany kart** — każda wymiana na wspólnym stole wykonuje się przez transakcję Firebase (`runTransaction`), dzięki czemu przy jednoczesnym kliknięciu tej samej karty talia 52 kart nigdy się nie rozjeżdża, a spóźniony gracz widzi komunikat *„<Nick> Cię uprzedził!”*.
+- **Rewanż za zgodą obu graczy** — po partii gra pyta *„Rewanż?”*; nowa runda startuje dopiero, gdy obaj gracze się zgodzą.
+- **Czat** — prosty czat między graczami w pokoju (`rooms/<KOD>/chat`): ikonka dymka w rogu ekranu (iPad / dotyk) lub klawisz **Enter** na komputerze. Działa także na ekranie rewanżu.
 
 ### Konfiguracja własnej bazy Firebase
 

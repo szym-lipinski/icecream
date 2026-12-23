@@ -8,6 +8,7 @@ import {
   saveFirebaseConfigOverride,
 } from './online.js';
 import { GameUI } from './ui.js';
+import { ChatUI } from './chat.js';
 
 const BEST_TIME_KEY = (diff) => `icecream_best_ms_${diff}`;
 const HAND_VIEW_KEY = 'icecream_hand_view';
@@ -152,13 +153,27 @@ bot = new IcecreamBot(game, {
   onStatus: (msg) => ui.setBotStatus(msg),
 });
 
+const chat = new ChatUI({
+  onSend: (text) => (online ? online.sendChat(text) : false),
+  onIncoming: () => {
+    if (!chat.isOpen()) sound.select();
+  },
+});
+
 online = new OnlineController({
   onLobbyChange: (lobbyState) => {
     ui.updateLobbyState(lobbyState);
   },
   onRoomMetaChange: (meta) => {
     ui.setOnlineMeta(meta);
+    chat.setAvailable(meta.active);
     renderNow();
+  },
+  onChatMessage: (msg) => {
+    chat.addMessage(msg);
+  },
+  onChatReset: () => {
+    chat.reset();
   },
   onStateSnapshot: (state) => {
     applyOnlineState(state);
@@ -909,6 +924,20 @@ document.addEventListener('keydown', (e) => {
 
   const tag = e.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+  // Online chat: Enter opens it (also on the rematch screen), Escape closes it
+  if (online.active && chat.available) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      chat.open();
+      return;
+    }
+    if (e.key === 'Escape' && chat.isOpen()) {
+      e.preventDefault();
+      chat.close();
+      return;
+    }
+  }
 
   if (game.status !== 'playing') return;
 

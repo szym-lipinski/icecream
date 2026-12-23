@@ -145,7 +145,10 @@ export class OnlineController {
       onStateSnapshot: callbacks.onStateSnapshot || (() => {}),
       onToast: callbacks.onToast || (() => {}),
       onLeaveToMenu: callbacks.onLeaveToMenu || (() => {}),
+      onChatMessage: callbacks.onChatMessage || (() => {}),
+      onChatReset: callbacks.onChatReset || (() => {}),
     };
+    this.unsubChat = null;
 
     this.sdk = null;
     this.db = null;
@@ -304,6 +307,49 @@ export class OnlineController {
       };
       this.emitRoomMeta();
     });
+  }
+
+  watchChat(code) {
+    const { ref, query, limitToLast, onChildAdded } = this.sdk;
+    if (this.unsubChat) this.unsubChat();
+    this.callbacks.onChatReset();
+    this.unsubChat = onChildAdded(
+      query(ref(this.db, `rooms/${code}/chat`), limitToLast(50)),
+      (snap) => {
+        if (this.room !== code || !this.active) return;
+        const m = snap.val();
+        if (!m || typeof m.t !== 'string') return;
+        const seat = Number(m.s) || 0;
+        this.callbacks.onChatMessage({
+          id: snap.key,
+          seat,
+          name: cleanNickname(m.n) || `Gracz ${seat || '?'}`,
+          text: m.t.slice(0, 140),
+          ts: typeof m.ts === 'number' ? m.ts : Date.now(),
+          mine: seat === this.me,
+        });
+      }
+    );
+  }
+
+  async sendChat(rawText) {
+    const text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (!text || !this.active || !this.room || !this.db || !this.sdk) return false;
+    const { ref, push, serverTimestamp } = this.sdk;
+    try {
+      await push(ref(this.db, `rooms/${this.room}/chat`), {
+        s: this.me,
+        n: this.getMyName(),
+        t: text,
+        ts: serverTimestamp(),
+      });
+      this.touch(this.room);
+      return true;
+    } catch (err) {
+      console.warn('Chat send failed:', err);
+      this.callbacks.onToast('Nie udało się wysłać wiadomości.');
+      return false;
+    }
   }
 
   emitRoomMeta() {
@@ -534,6 +580,7 @@ export class OnlineController {
     this.emitRoomMeta();
 
     this.watchNames(code);
+    this.watchChat(code);
     this.watchPlayers(code, matched);
 
     if (this.unsubState) this.unsubState();
@@ -985,9 +1032,12 @@ export class OnlineController {
     if (this.unsubPlayers) this.unsubPlayers();
     if (this.unsubNames) this.unsubNames();
     if (this.unsubState) this.unsubState();
+    if (this.unsubChat) this.unsubChat();
     this.unsubPlayers = null;
     this.unsubNames = null;
     this.unsubState = null;
+    this.unsubChat = null;
+    this.callbacks.onChatReset();
 
     this.emitRoomMeta();
 
