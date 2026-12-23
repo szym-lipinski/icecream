@@ -180,18 +180,34 @@ export class GameUI {
       return;
     }
 
-    const botPileEl = this.el.botPiles.querySelector(`.pile-slot[data-index="${botPileIndex}"]`);
     const tableEls = this.el.tableCards.querySelectorAll('.playing-card');
-    if (!botPileEl || tableEls.length === 0) {
+    if (tableEls.length === 0 || !this.el.botPiles) {
       this.markTableFlash(tableIndices, 'flash-bot');
       return;
     }
 
-    const pileRect = botPileEl.getBoundingClientRect();
+    let pileCenterX;
+    let pileCenterY;
+
+    if (this.hideBotMoves) {
+      // Fly to/from the bot's unseen hand across the top-center of the table
+      // without revealing which of the 6 stacks (#1..#6) the bot is holding!
+      const botRowRect = this.el.botPiles.getBoundingClientRect();
+      pileCenterX = botRowRect.left + botRowRect.width / 2;
+      pileCenterY = Math.max(24, botRowRect.top + botRowRect.height * 0.35);
+    } else {
+      const botPileEl = this.el.botPiles.querySelector(`.pile-slot[data-index="${botPileIndex}"]`);
+      if (!botPileEl) {
+        this.markTableFlash(tableIndices, 'flash-bot');
+        return;
+      }
+      const pileRect = botPileEl.getBoundingClientRect();
+      pileCenterX = pileRect.left + pileRect.width / 2;
+      pileCenterY = pileRect.top + pileRect.height / 2;
+    }
+
     const durationMs = 560;
     const placeDelayMs = 80;
-    const pileCenterX = pileRect.left + pileRect.width / 2;
-    const pileCenterY = pileRect.top + pileRect.height / 2;
 
     tableIndices.forEach((ti, idx) => {
       const targetEl = tableEls[ti];
@@ -323,11 +339,10 @@ export class GameUI {
         ? 'Ruchy bota: Ukryte'
         : 'Ruchy bota: Widoczne';
       this.el.btnBotMoves.title = this.hideBotMoves
-        ? 'Domyślnie ukryte: widać tylko gotowe odwrócone stosy bota. Kliknij, aby pokazać ruchy bota.'
-        : 'Ruchy i animacje kart bota są widoczne. Kliknij, aby je ukryć.';
+        ? 'Domyślnie ukryte stosy: nie widać, który stos bot sprawdza (tylko gotowe odwrócone stosy). Kliknij, aby pokazać podgląd stosów bota.'
+        : 'Podgląd sprawdzanych stosów bota jest widoczny. Kliknij, aby go ukryć.';
     }
     if (this.hideBotMoves) {
-      this.clearBotFlightAnimations();
       this.el.botStatus.textContent = 'Tylko gotowe stosy';
     } else {
       this.el.botStatus.textContent = this.lastRawBotStatus || 'Gotowy do gry';

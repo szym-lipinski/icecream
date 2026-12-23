@@ -114,20 +114,16 @@ function handleGameEvent(evt) {
 
   if (evt.type === 'swap') {
     if (evt.side === 'bot') {
+      // Always animate the card exchange on the table BEFORE re-rendering so pre-swap DOM rects are intact
+      ui.animateBotSwap(evt.pileIndex, evt.tableIndices, evt.inCards, evt.outCards);
+
       const snatched = selection.table.filter((ti) => evt.tableIndices.includes(ti));
       if (snatched.length > 0) {
         selection.table = selection.table.filter((ti) => !evt.tableIndices.includes(ti));
-      }
-
-      if (!hideBotMoves) {
-        // Trigger flying card animation BEFORE re-rendering so pre-swap DOM positions are intact
-        ui.animateBotSwap(evt.pileIndex, evt.tableIndices, evt.inCards, evt.outCards);
-        if (snatched.length > 0) {
-          ui.showToast('Bot Cię uprzedził!');
-          sound.snatched();
-        } else {
-          sound.swapBot();
-        }
+        ui.showToast('Bot Cię uprzedził!');
+        sound.snatched();
+      } else {
+        sound.swapBot();
       }
     } else {
       ui.markTableFlash(evt.tableIndices, 'flash-player');
