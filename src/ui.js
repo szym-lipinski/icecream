@@ -12,10 +12,14 @@ export class GameUI {
   constructor(handlers) {
     this.handlers = handlers;
     this.el = {
+      playerScoreLabel: document.getElementById('player-score-label'),
+      opponentScoreLabel: document.getElementById('opponent-score-label'),
       playerScore: document.getElementById('player-score'),
       botScore: document.getElementById('bot-score'),
       timer: document.getElementById('game-timer'),
+      opponentZoneName: document.getElementById('opponent-zone-name'),
       botDiffBadge: document.getElementById('bot-difficulty-badge'),
+      roomCodeBar: document.getElementById('room-code-bar'),
       botStatus: document.getElementById('bot-status'),
       botPiles: document.getElementById('bot-piles'),
       playerPiles: document.getElementById('player-piles'),
@@ -32,11 +36,18 @@ export class GameUI {
       btnSound: document.getElementById('btn-sound'),
       btnViewToggle: document.getElementById('btn-view-toggle'),
       btnBotMoves: document.getElementById('btn-bot-moves'),
+      btnRestart: document.getElementById('btn-restart'),
+      btnLeaveOnline: document.getElementById('btn-leave-online'),
       board: document.getElementById('board'),
       fxLayer: document.getElementById('fx-layer'),
       icecreamBanner: document.getElementById('icecream-banner'),
       confetti: document.getElementById('confetti-layer'),
       startOverlay: document.getElementById('start-overlay'),
+      onlineLobby: document.getElementById('online-lobby'),
+      lobbyStatus: document.getElementById('lobby-status'),
+      lobbyChoices: document.getElementById('lobby-choices'),
+      lobbyCancel: document.getElementById('lobby-cancel'),
+      firebaseSetupBox: document.getElementById('firebase-setup-box'),
       rulesOverlay: document.getElementById('rules-overlay'),
       endOverlay: document.getElementById('end-overlay'),
       endEmoji: document.getElementById('end-emoji'),
@@ -59,6 +70,107 @@ export class GameUI {
     this.dragHandIndex = null;
     this.hideBotMoves = true;
     this.lastRawBotStatus = 'Gotowy do gry';
+    this.onlineMeta = {
+      active: false,
+      room: null,
+      me: 0,
+      matched: false,
+      allHere: false,
+      present: 0,
+      myName: 'Ty',
+      opponentName: 'Bot',
+    };
+    this.roomCodeFlash = '';
+
+    if (this.el.roomCodeBar) {
+      this.el.roomCodeBar.addEventListener('click', () => {
+        if (!this.onlineMeta.room || !navigator.clipboard) return;
+        navigator.clipboard
+          .writeText(this.onlineMeta.room)
+          .then(() => {
+            this.roomCodeFlash = 'Skopiowano kod!';
+            this.renderRoomCodeBar();
+            setTimeout(() => {
+              this.roomCodeFlash = '';
+              this.renderRoomCodeBar();
+            }, 1300);
+          })
+          .catch(() => {});
+      });
+    }
+  }
+
+  setOnlineMeta(meta) {
+    this.onlineMeta = { ...this.onlineMeta, ...meta };
+    const isOnline = Boolean(this.onlineMeta.active);
+
+    if (this.el.btnLeaveOnline) {
+      this.el.btnLeaveOnline.classList.toggle('hidden', !isOnline);
+    }
+    if (this.el.btnRestart) {
+      this.el.btnRestart.textContent = isOnline ? 'Nowa runda' : 'Nowa gra';
+    }
+    if (this.el.playerScoreLabel) {
+      this.el.playerScoreLabel.textContent = isOnline ? this.onlineMeta.myName || 'Ty' : 'Ty';
+    }
+    if (this.el.opponentScoreLabel) {
+      this.el.opponentScoreLabel.textContent = isOnline
+        ? this.onlineMeta.opponentName || 'Gracz 2'
+        : 'Bot';
+    }
+    if (this.el.opponentZoneName) {
+      this.el.opponentZoneName.textContent = isOnline
+        ? this.onlineMeta.opponentName || 'Przeciwnik'
+        : 'Bot';
+    }
+    this.updateMovesToggleLabel();
+    this.renderRoomCodeBar();
+  }
+
+  renderRoomCodeBar() {
+    if (!this.el.roomCodeBar) return;
+    const { active, room, matched, allHere } = this.onlineMeta;
+    if (!active || !room || matched) {
+      this.el.roomCodeBar.classList.add('hidden');
+      return;
+    }
+    this.el.roomCodeBar.classList.remove('hidden');
+    if (this.roomCodeFlash) {
+      this.el.roomCodeBar.textContent = `Kod pokoju: ${room} · ${this.roomCodeFlash}`;
+      return;
+    }
+    const stateLabel = allHere ? 'Przeciwnik połączony' : 'Oczekiwanie na przeciwnika…';
+    this.el.roomCodeBar.textContent = `Kod pokoju: ${room} · ${stateLabel} (kliknij, aby skopiować)`;
+  }
+
+  updateMovesToggleLabel() {
+    if (!this.el.btnBotMoves) return;
+    const who = this.onlineMeta.active ? 'rywala' : 'bota';
+    this.el.btnBotMoves.textContent = this.hideBotMoves
+      ? `Ruchy ${who}: Ukryte`
+      : `Ruchy ${who}: Widoczne`;
+  }
+
+  updateLobbyState({ open, searching, needsConfig, status }) {
+    if (!this.el.onlineLobby) return;
+    this.el.onlineLobby.classList.toggle('hidden', !open);
+    if (open) {
+      this.el.startOverlay.classList.add('hidden');
+      this.el.endOverlay.classList.add('hidden');
+    }
+    if (this.el.lobbyStatus) {
+      this.el.lobbyStatus.textContent = status || '';
+      this.el.lobbyStatus.classList.toggle('is-searching', Boolean(searching));
+    }
+    if (this.el.lobbyChoices) {
+      this.el.lobbyChoices.classList.toggle('hidden', Boolean(searching));
+    }
+    if (this.el.lobbyCancel) {
+      this.el.lobbyCancel.classList.toggle('hidden', !searching);
+    }
+    if (this.el.firebaseSetupBox) {
+      this.el.firebaseSetupBox.classList.toggle('hidden', !needsConfig);
+    }
   }
 
   clearBotFlightAnimations() {
@@ -334,13 +446,11 @@ export class GameUI {
   setHideBotMoves(hidden) {
     this.hideBotMoves = Boolean(hidden);
     document.body.dataset.botMoves = this.hideBotMoves ? 'hidden' : 'visible';
+    this.updateMovesToggleLabel();
     if (this.el.btnBotMoves) {
-      this.el.btnBotMoves.textContent = this.hideBotMoves
-        ? 'Ruchy bota: Ukryte'
-        : 'Ruchy bota: Widoczne';
       this.el.btnBotMoves.title = this.hideBotMoves
-        ? 'Domyślnie ukryte stosy: nie widać, który stos bot sprawdza (tylko gotowe odwrócone stosy). Kliknij, aby pokazać podgląd stosów bota.'
-        : 'Podgląd sprawdzanych stosów bota jest widoczny. Kliknij, aby go ukryć.';
+        ? 'Domyślnie ukryte stosy: nie widać, który stos przeciwnik sprawdza (tylko gotowe odwrócone stosy).'
+        : 'Podgląd sprawdzanych stosów przeciwnika jest widoczny.';
     }
     if (this.hideBotMoves) {
       this.el.botStatus.textContent = 'Tylko gotowe stosy';
@@ -558,7 +668,11 @@ export class GameUI {
     this.updateTimer(game.getElapsedMs());
 
     const diffCfg = BOT_CONFIGS[game.difficulty] || BOT_CONFIGS.medium;
-    this.el.botDiffBadge.textContent = diffCfg.label;
+    if (this.onlineMeta.active) {
+      this.el.botDiffBadge.textContent = this.onlineMeta.matched ? 'Szybki mecz' : 'Online';
+    } else {
+      this.el.botDiffBadge.textContent = diffCfg.label;
+    }
 
     const flippedRanks = game.getFlippedRanks();
     const activePlayerPile = game.getActivePile('player');
@@ -706,7 +820,12 @@ export class GameUI {
     }
 
     if (!activePlayerPile) {
-      this.el.selectionReadout.textContent = 'Wybierz stos (1–6), aby wymienić karty';
+      if (this.onlineMeta.active && !this.onlineMeta.allHere) {
+        this.el.selectionReadout.textContent =
+          'Oczekiwanie na dołączenie drugiego gracza do pokoju…';
+      } else {
+        this.el.selectionReadout.textContent = 'Wybierz stos (1–6), aby wymienić karty';
+      }
     } else if (playerCompleteHeld) {
       this.el.selectionReadout.innerHTML =
         '<strong>Świetnie!</strong> Masz 4 takie same karty — odwróć stos!';
@@ -732,6 +851,7 @@ export class GameUI {
     this.el.startOverlay.classList.remove('hidden');
     this.el.endOverlay.classList.add('hidden');
     this.el.rulesOverlay.classList.add('hidden');
+    if (this.el.onlineLobby) this.el.onlineLobby.classList.add('hidden');
   }
 
   hideStartModal() {
@@ -746,17 +866,35 @@ export class GameUI {
     this.el.rulesOverlay.classList.add('hidden');
   }
 
-  showEndModal({ winner, elapsedMs, playerDone, botDone, playerSwaps, bestMs, difficulty }) {
+  showEndModal({
+    winner,
+    elapsedMs,
+    playerDone,
+    botDone,
+    playerSwaps,
+    bestMs,
+    difficulty,
+    isOnline = false,
+    opponentName = 'Bot',
+  }) {
     const diffCfg = BOT_CONFIGS[difficulty] || BOT_CONFIGS.medium;
+    const rivalLabel = isOnline ? opponentName : `bota (${diffCfg.label})`;
     if (winner === 'player') {
       this.el.endEmoji.textContent = '♛';
       this.el.endTitle.textContent = 'Wygrałeś!';
-      this.el.endSubtitle.textContent = `Pokonałeś bota (${diffCfg.label}) i odwróciłeś wszystkie 6 stosów!`;
+      this.el.endSubtitle.textContent = `Pokonałeś ${rivalLabel} i skompletowałeś wszystkie 6 stosów!`;
       this.launchConfetti();
     } else {
       this.el.endEmoji.textContent = '♠';
-      this.el.endTitle.textContent = 'Bot wygrał!';
-      this.el.endSubtitle.textContent = `Tym razem bot (${diffCfg.label}) był szybszy. Spróbujesz rewanżu?`;
+      this.el.endTitle.textContent = isOnline ? `${opponentName} wygrywa!` : 'Bot wygrał!';
+      this.el.endSubtitle.textContent = isOnline
+        ? `Tym razem ${opponentName} był szybszy. Czas na rewanż!`
+        : `Tym razem bot (${diffCfg.label}) był szybszy. Spróbujesz rewanżu?`;
+    }
+
+    const btnChangeDiff = document.getElementById('btn-change-diff');
+    if (btnChangeDiff) {
+      btnChangeDiff.textContent = isOnline ? 'Wróć do lobby online' : 'Zmień poziom';
     }
 
     this.el.statTime.textContent = formatTime(elapsedMs);

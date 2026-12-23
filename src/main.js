@@ -1,28 +1,17 @@
 import { sound } from './audio.js';
 import { BOT_CONFIGS, IcecreamBot } from './bot.js';
 import { IcecreamGame, isPileComplete } from './game.js';
+import {
+  cardFromId,
+  loadSavedNickname,
+  OnlineController,
+  saveFirebaseConfigOverride,
+} from './online.js';
 import { GameUI } from './ui.js';
 
 const BEST_TIME_KEY = (diff) => `icecream_best_ms_${diff}`;
 const HAND_VIEW_KEY = 'icecream_hand_view';
 const BOT_MOVES_KEY = 'icecream_bot_moves';
-
-function loadHideBotMoves() {
-  try {
-    // Default is true (hidden bot moves — only completed flipped stacks are shown)
-    return localStorage.getItem(BOT_MOVES_KEY) !== 'visible';
-  } catch {
-    return true;
-  }
-}
-
-function saveHideBotMoves(hidden) {
-  try {
-    localStorage.setItem(BOT_MOVES_KEY, hidden ? 'hidden' : 'visible');
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 function loadHandView() {
   try {
@@ -35,6 +24,22 @@ function loadHandView() {
 function saveHandView(mode) {
   try {
     localStorage.setItem(HAND_VIEW_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadHideBotMoves() {
+  try {
+    return localStorage.getItem(BOT_MOVES_KEY) !== 'visible';
+  } catch {
+    return true;
+  }
+}
+
+function saveHideBotMoves(hidden) {
+  try {
+    localStorage.setItem(BOT_MOVES_KEY, hidden ? 'hidden' : 'visible');
   } catch {
     // Ignore storage errors
   }
@@ -63,6 +68,33 @@ function saveBestTime(diff, ms) {
   return prev;
 }
 
+function parseFlexibleFirebaseConfig(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return null;
+  try {
+    const obj = JSON.parse(text);
+    if (obj && typeof obj === 'object') return obj;
+  } catch {
+    // Fall back to parsing JS object literal pasted from Firebase Console
+  }
+
+  const keys = [
+    'apiKey',
+    'authDomain',
+    'databaseURL',
+    'projectId',
+    'storageBucket',
+    'messagingSenderId',
+    'appId',
+  ];
+  const extracted = {};
+  for (const key of keys) {
+    const match = text.match(new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`));
+    if (match) extracted[key] = match[1].trim();
+  }
+  return Object.keys(extracted).length ? extracted : null;
+}
+
 const selection = {
   hand: [],
   table: [],
@@ -73,17 +105,32 @@ let handView = loadHandView();
 let hideBotMoves = loadHideBotMoves();
 let timerInterval = null;
 let endModalTimer = null;
+let onlineStartServerTs = 0;
 let game = null;
 let bot = null;
+let online = null;
 
 function clearSelection() {
   selection.hand = [];
   selection.table = [];
 }
 
+function getCurrentElapsedMs() {
+  if (online && online.active) {
+    if (game.status === 'playing' && onlineStartServerTs > 0) {
+      return Math.max(0, online.serverNow() - onlineStartServerTs);
+    }
+    return game.elapsedMs;
+  }
+  return game.getElapsedMs();
+}
+
 function renderNow() {
   if (!game) return;
   ui.render(game, selection);
+  if (online && online.active) {
+    ui.updateTimer(getCurrentElapsedMs());
+  }
 }
 
 const ui = new GameUI({
@@ -104,7 +151,202 @@ bot = new IcecreamBot(game, {
   onStatus: (msg) => ui.setBotStatus(msg),
 });
 
+online = new OnlineController({
+  onLobbyChange: (lobbyState) => {
+    ui.updateLobbyState(lobbyState);
+  },
+  onRoomMetaChange: (meta) => {
+    ui.setOnlineMeta(meta);
+    renderNow();
+  },
+  onStateSnapshot: (state) => {
+    applyOnlineState(state);
+  },
+  onToast: (msg) => {
+    ui.showToast(msg, 2200);
+  },
+});
+
+function applyOnlineState(state) {
+  if (!online.active || !state) return;
+
+  const isNewRound = state.round !== online.currentRound;
+  const evt = state.evt || { seq: 0, type: '' };
+  const isNewEvent = !isNewRound && evt.seq > online.lastProcessedSeq;
+
+  if (isNewRound) {
+    online.currentRound = state.round || 1;
+    online.lastProcessedSeq = evt.seq || 0;
+    clearSelection();
+    ui.clearAnimations();
+    ui.hideEndModal();
+    if (endModalTimer) {
+      clearTimeout(endModalTimer);
+      endModalTimer = null;
+    }
+    ui.setBotStatus(
+      hideBotMoves ? 'Tylko gotowe stosy' : `${online.getOpponentName()} gotowy do gry`,
+      { forceVisible: true }
+    );
+  }
+
+  // Trigger opponent table-swap flight animation BEFORE overwriting game.table
+  if (isNewEvent && evt.type === 'swap' && evt.seat !== online.me) {
+    const tIndices = Array.isArray(evt.tIdx) ? evt.tIdx : [];
+    const inCards = (evt.inIds || []).map(cardFromId);
+    const outCards = (evt.outIds || []).map(cardFromId);
+    ui.animateBotSwap(evt.pile ?? 0, tIndices, inCards, outCards);
+
+    const snatched = selection.table.filter((ti) => tIndices.includes(ti));
+    if (snatched.length > 0) {
+      selection.table = selection.table.filter((ti) => !tIndices.includes(ti));
+      ui.showToast(`${online.getOpponentName()} Cię uprzedził!`);
+      sound.snatched();
+    } else {
+      sound.swapBot();
+    }
+
+    ui.setBotStatus(
+      tIndices.length === 1
+        ? `${online.getOpponentName()} wymienił 1 kartę (stos #${(evt.pile ?? 0) + 1})`
+        : `${online.getOpponentName()} wymienił ${tIndices.length} karty (stos #${(evt.pile ?? 0) + 1})`
+    );
+  } else if (isNewEvent && evt.type === 'pickup' && evt.seat !== online.me) {
+    ui.setBotStatus(`${online.getOpponentName()} przegląda stos #${(evt.pile ?? 0) + 1}`);
+  } else if (isNewEvent && evt.type === 'putdown' && evt.seat !== online.me) {
+    ui.setBotStatus(`${online.getOpponentName()} odkłada stos #${(evt.pile ?? 0) + 1}`);
+  }
+
+  // Map p1/p2 to local player (bottom) vs opponent (top)
+  const mySideState = online.me === 1 ? state.p1 : state.p2;
+  const oppSideState = online.me === 1 ? state.p2 : state.p1;
+  if (!mySideState || !oppSideState || !Array.isArray(state.table)) return;
+
+  const prevActive = game.activePileIndex.player;
+  const nextActive = typeof mySideState.active === 'number' && mySideState.active >= 0 ? mySideState.active : null;
+  if (prevActive !== nextActive) {
+    clearSelection();
+  }
+
+  game.piles.player = mySideState.piles.map((p, index) => ({
+    index,
+    cards: p.c.map(cardFromId),
+    flipped: Boolean(p.f),
+    completedRank: p.r || (p.f ? cardFromId(p.c[0]).rank : null),
+    flippedAt: null,
+  }));
+
+  game.piles.bot = oppSideState.piles.map((p, index) => ({
+    index,
+    cards: p.c.map(cardFromId),
+    flipped: Boolean(p.f),
+    completedRank: p.r || (p.f ? cardFromId(p.c[0]).rank : null),
+    flippedAt: null,
+  }));
+
+  game.table = state.table.map(cardFromId);
+  game.activePileIndex.player = nextActive;
+  game.activePileIndex.bot =
+    typeof oppSideState.active === 'number' && oppSideState.active >= 0
+      ? oppSideState.active
+      : null;
+  game.stats.playerSwaps = mySideState.swaps || 0;
+  game.stats.botSwaps = oppSideState.swaps || 0;
+
+  onlineStartServerTs = state.startedAt || 0;
+  if (state.status === 'playing' && online.allHere) {
+    game.status = 'playing';
+    game.elapsedMs = Math.max(0, online.serverNow() - onlineStartServerTs);
+    game.lastResumeAt = null;
+    if (!timerInterval) startTimer();
+  } else if (state.status === 'finished') {
+    game.status = 'finished';
+    game.elapsedMs =
+      state.finishedAt && state.startedAt ? Math.max(0, state.finishedAt - state.startedAt) : 0;
+    game.lastResumeAt = null;
+    game.winner = state.winner === online.me ? 'player' : 'bot';
+  } else {
+    game.status = 'idle';
+    game.elapsedMs = 0;
+    game.lastResumeAt = null;
+  }
+
+  if (isNewEvent) {
+    online.lastProcessedSeq = evt.seq;
+
+    if (evt.type === 'swap' && evt.seat === online.me) {
+      clearSelection();
+      ui.markTableFlash(evt.tIdx || [], 'flash-player');
+      ui.markHandFlash(evt.hIdx || []);
+      sound.swapPlayer((evt.hIdx || []).length);
+      if (evt.completedNow && !evt.gameWon) {
+        ui.showToast('Stos gotowy! Kliknij „Odwróć stos!”', 2600);
+        sound.completeReady();
+      }
+    }
+
+    if (evt.type === 'flip' || evt.gameWon) {
+      const sideKey = evt.seat === online.me ? 'player' : 'bot';
+      const flippedList = Array.isArray(evt.newlyFlippedIndices)
+        ? evt.newlyFlippedIndices
+        : [evt.pile ?? 0];
+      flippedList.forEach((idx) => ui.markFlipped(sideKey, idx));
+
+      if (sideKey === 'player') {
+        sound.flipPlayer();
+        clearSelection();
+        ui.showToast(
+          evt.autoWin
+            ? 'Wszystkie 6 stosów gotowe! Wygrałeś!'
+            : `Odwrócono 4× ${evt.rank}! (${game.getCompletedCount('player')}/6)`
+        );
+      } else {
+        sound.flipBot();
+        const shownRank = evt.rank || game.piles.bot[flippedList[0]]?.completedRank || '';
+        ui.setBotStatus(`Odwrócono gotowy stos (4× ${shownRank})`, { forceVisible: true });
+        ui.showToast(
+          evt.autoWin
+            ? `${online.getOpponentName()} skompletował wszystkie 6 stosów!`
+            : `${online.getOpponentName()} odwrócił 4× ${shownRank}! (${game.getCompletedCount('bot')}/6)`
+        );
+      }
+
+      if (evt.gameWon) {
+        stopTimer();
+        sound.tableSlam();
+        if (sideKey === 'player') {
+          sound.win();
+        } else {
+          sound.lose();
+        }
+        renderNow();
+        ui.triggerVictorySlam(sideKey);
+        if (endModalTimer) clearTimeout(endModalTimer);
+        endModalTimer = setTimeout(() => {
+          endModalTimer = null;
+          ui.showEndModal({
+            winner: sideKey,
+            elapsedMs: game.elapsedMs,
+            playerDone: game.getCompletedCount('player'),
+            botDone: game.getCompletedCount('bot'),
+            playerSwaps: game.stats.playerSwaps,
+            bestMs: null,
+            difficulty: game.difficulty,
+            isOnline: true,
+            opponentName: online.getOpponentName(),
+          });
+        }, 1950);
+        return;
+      }
+    }
+  }
+
+  renderNow();
+}
+
 function handleGameEvent(evt) {
+  if (online && online.active) return;
+
   if (evt.type === 'reset') {
     clearSelection();
     ui.clearAnimations();
@@ -114,7 +356,6 @@ function handleGameEvent(evt) {
 
   if (evt.type === 'swap') {
     if (evt.side === 'bot') {
-      // Always animate the card exchange on the table BEFORE re-rendering so pre-swap DOM rects are intact
       ui.animateBotSwap(evt.pileIndex, evt.tableIndices, evt.inCards, evt.outCards);
 
       const snatched = selection.table.filter((ti) => evt.tableIndices.includes(ti));
@@ -186,6 +427,7 @@ function handleGameEvent(evt) {
           playerSwaps: game.stats.playerSwaps,
           bestMs,
           difficulty: game.difficulty,
+          isOnline: false,
         });
       }, 1950);
       return;
@@ -198,7 +440,39 @@ function handleGameEvent(evt) {
   renderNow();
 }
 
-function handlePileClick(pileIndex) {
+async function handlePileClick(pileIndex) {
+  if (online.active) {
+    if (!online.allHere || game.status !== 'playing') {
+      ui.showToast('Poczekaj na dołączenie drugiego gracza!');
+      return;
+    }
+    const active = game.getActivePile('player');
+    if (active && active.index === pileIndex) {
+      if (isPileComplete(active.cards)) {
+        await online.flipActivePile();
+      } else {
+        clearSelection();
+        sound.putdown();
+        await online.putDownPile();
+      }
+      return;
+    }
+    if (active && isPileComplete(active.cards)) {
+      await online.flipActivePile();
+    }
+    clearSelection();
+    const res = await online.pickUpPile(pileIndex);
+    if (res.ok && !res.autoWin) {
+      sound.pickup();
+      const picked = game.getActivePile('player');
+      if (picked && isPileComplete(picked.cards)) {
+        sound.completeReady();
+        ui.showToast('Masz gotowy stos! Odwróć go!', 2400);
+      }
+    }
+    return;
+  }
+
   if (game.status !== 'playing') return;
   const active = game.getActivePile('player');
 
@@ -213,7 +487,6 @@ function handlePileClick(pileIndex) {
     return;
   }
 
-  // Seamless speed play: if holding a completed pile, flip it automatically before picking up another
   if (active && isPileComplete(active.cards)) {
     game.flipActivePile('player');
   }
@@ -236,7 +509,8 @@ function handleHandCardClick(cardIndex) {
   if (!active) return;
 
   if (isPileComplete(active.cards)) {
-    game.flipActivePile('player');
+    if (online.active) online.flipActivePile();
+    else game.flipActivePile('player');
     return;
   }
 
@@ -251,6 +525,10 @@ function handleHandCardClick(cardIndex) {
 }
 
 function handleTableCardClick(cardIndex) {
+  if (online.active && !online.allHere) {
+    ui.showToast('Poczekaj na dołączenie drugiego gracza!');
+    return;
+  }
   if (game.status !== 'playing') return;
   const active = game.getActivePile('player');
   if (!active) {
@@ -279,10 +557,22 @@ function handleTableCardDblClick(cardIndex) {
   }
 }
 
-function handleDirectSwap(handIndex, tableIndex) {
+async function handleDirectSwap(handIndex, tableIndex) {
   if (game.status !== 'playing') return;
   const active = game.getActivePile('player');
   if (!active || isPileComplete(active.cards)) return;
+
+  if (online.active) {
+    const expectedId = game.table[tableIndex]?.id;
+    const res = await online.swapCards([handIndex], [tableIndex], [expectedId]);
+    if (!res.ok && res.reason === 'snatched') {
+      selection.table = selection.table.filter((ti) => ti !== tableIndex);
+      ui.showToast(`${online.getOpponentName()} Cię uprzedził!`);
+      sound.snatched();
+      renderNow();
+    }
+    return;
+  }
 
   const res = game.swapCards('player', [handIndex], [tableIndex]);
   if (res.ok) {
@@ -291,17 +581,32 @@ function handleDirectSwap(handIndex, tableIndex) {
   }
 }
 
-function executeSelectedSwap() {
+async function executeSelectedSwap() {
   if (game.status !== 'playing') return;
   const active = game.getActivePile('player');
   if (!active) return;
 
   if (isPileComplete(active.cards)) {
-    game.flipActivePile('player');
+    if (online.active) await online.flipActivePile();
+    else game.flipActivePile('player');
     return;
   }
 
   if (selection.hand.length === 0 || selection.hand.length !== selection.table.length) {
+    return;
+  }
+
+  if (online.active) {
+    const hCopy = selection.hand.slice();
+    const tCopy = selection.table.slice();
+    const expectedIds = tCopy.map((ti) => game.table[ti]?.id);
+    const res = await online.swapCards(hCopy, tCopy, expectedIds);
+    if (!res.ok && res.reason === 'snatched') {
+      selection.table = [];
+      ui.showToast(`${online.getOpponentName()} Cię uprzedził!`);
+      sound.snatched();
+      renderNow();
+    }
     return;
   }
 
@@ -316,7 +621,7 @@ function startTimer() {
   stopTimer();
   timerInterval = setInterval(() => {
     if (game.status === 'playing') {
-      ui.updateTimer(game.getElapsedMs());
+      ui.updateTimer(getCurrentElapsedMs());
     }
   }, 200);
 }
@@ -332,7 +637,10 @@ function stopTimer() {
   }
 }
 
-function startNewGame(difficulty = selectedDifficulty) {
+async function startNewBotGame(difficulty = selectedDifficulty) {
+  if (online.active || online.searching) {
+    await online.leaveRoom();
+  }
   selectedDifficulty = difficulty;
   bot.stop();
   bot.reset();
@@ -352,7 +660,10 @@ function startNewGame(difficulty = selectedDifficulty) {
   renderNow();
 }
 
-function openStartScreen() {
+async function openStartScreen() {
+  if (online.active || online.searching) {
+    await online.leaveRoom();
+  }
   bot.stop();
   stopTimer();
   clearSelection();
@@ -363,24 +674,112 @@ function openStartScreen() {
   renderNow();
 }
 
-// Button listeners
+// Sync nickname inputs across start overlay & online lobby
+const startNickInput = document.getElementById('start-nick-input');
+const lobbyNickInput = document.getElementById('lobby-nick-input');
+const initialNick = loadSavedNickname();
+if (startNickInput) startNickInput.value = initialNick;
+if (lobbyNickInput) lobbyNickInput.value = initialNick;
+
+function syncNicknameInputs(rawVal, sourceEl) {
+  const cleaned = online.setNickname(rawVal);
+  if (startNickInput && sourceEl !== startNickInput) startNickInput.value = cleaned;
+  if (lobbyNickInput && sourceEl !== lobbyNickInput) lobbyNickInput.value = cleaned;
+}
+
+startNickInput?.addEventListener('input', (e) => syncNicknameInputs(e.target.value, startNickInput));
+lobbyNickInput?.addEventListener('input', (e) => syncNicknameInputs(e.target.value, lobbyNickInput));
+
+// Start & Online Lobby listeners
 document.getElementById('btn-play').addEventListener('click', () => {
-  startNewGame(selectedDifficulty);
+  syncNicknameInputs(startNickInput?.value || '', null);
+  startNewBotGame(selectedDifficulty);
 });
 
-document.getElementById('btn-play-again').addEventListener('click', () => {
-  startNewGame(selectedDifficulty);
+document.getElementById('btn-open-online').addEventListener('click', () => {
+  syncNicknameInputs(startNickInput?.value || '', null);
+  bot.stop();
+  stopTimer();
+  sound.ensureContext();
+  online.openLobby();
 });
 
-document.getElementById('btn-change-diff').addEventListener('click', () => {
+document.getElementById('lobby-quick').addEventListener('click', () => {
+  syncNicknameInputs(lobbyNickInput?.value || '', null);
+  sound.ensureContext();
+  online.findMatch();
+});
+
+document.getElementById('lobby-create').addEventListener('click', () => {
+  syncNicknameInputs(lobbyNickInput?.value || '', null);
+  sound.ensureContext();
+  online.createPrivateRoom();
+});
+
+document.getElementById('lobby-join-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  syncNicknameInputs(lobbyNickInput?.value || '', null);
+  sound.ensureContext();
+  const codeEl = document.getElementById('lobby-code-input');
+  online.joinPrivateRoom(codeEl?.value || '');
+});
+
+document.getElementById('lobby-cancel').addEventListener('click', () => {
+  online.cancelSearch();
+});
+
+document.getElementById('lobby-back').addEventListener('click', () => {
   openStartScreen();
 });
 
-document.getElementById('btn-restart').addEventListener('click', () => {
-  if (game.status === 'idle') {
-    startNewGame(selectedDifficulty);
+document.getElementById('btn-leave-online').addEventListener('click', async () => {
+  stopTimer();
+  ui.clearAnimations();
+  await online.leaveRoom();
+  online.openLobby('Opuszczono pokój.');
+});
+
+document.getElementById('btn-save-firebase').addEventListener('click', () => {
+  const input = document.getElementById('firebase-config-input');
+  const parsed = parseFlexibleFirebaseConfig(input?.value || '');
+  if (!parsed || !saveFirebaseConfigOverride(parsed)) {
+    ui.updateLobbyState({
+      open: true,
+      searching: false,
+      needsConfig: true,
+      status:
+        'Niepoprawny format firebaseConfig. Upewnij się, że zawiera pola apiKey, databaseURL oraz projectId.',
+    });
+    return;
+  }
+  online.openLobby('Konfiguracja Firebase zapisana! Wybierz tryb gry online.');
+});
+
+document.getElementById('btn-play-again').addEventListener('click', () => {
+  if (online.active) {
+    ui.hideEndModal();
+    online.requestNewRound();
   } else {
-    startNewGame(selectedDifficulty);
+    startNewBotGame(selectedDifficulty);
+  }
+});
+
+document.getElementById('btn-change-diff').addEventListener('click', async () => {
+  if (online.active) {
+    stopTimer();
+    ui.hideEndModal();
+    await online.leaveRoom();
+    online.openLobby();
+  } else {
+    openStartScreen();
+  }
+});
+
+document.getElementById('btn-restart').addEventListener('click', () => {
+  if (online.active) {
+    online.requestNewRound();
+  } else {
+    startNewBotGame(selectedDifficulty);
   }
 });
 
@@ -395,14 +794,16 @@ document.getElementById('btn-clear').addEventListener('click', () => {
 
 document.getElementById('btn-flip').addEventListener('click', () => {
   if (game.status !== 'playing') return;
-  game.flipActivePile('player');
+  if (online.active) online.flipActivePile();
+  else game.flipActivePile('player');
 });
 
 document.getElementById('btn-putdown').addEventListener('click', () => {
   if (game.status !== 'playing') return;
   clearSelection();
-  game.putDownPile('player');
   sound.putdown();
+  if (online.active) online.putDownPile();
+  else game.putDownPile('player');
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {
@@ -427,7 +828,7 @@ document.getElementById('btn-bot-moves').addEventListener('click', () => {
 });
 
 function openRules() {
-  if (game.status === 'playing') {
+  if (!online.active && game.status === 'playing') {
     game.pause();
   }
   ui.showRulesModal();
@@ -435,7 +836,7 @@ function openRules() {
 
 function closeRules() {
   ui.hideRulesModal();
-  if (game.status === 'paused') {
+  if (!online.active && game.status === 'paused') {
     game.resume();
     bot.scheduleNext(450);
   }
@@ -444,6 +845,12 @@ function closeRules() {
 document.getElementById('btn-rules').addEventListener('click', openRules);
 document.getElementById('btn-close-rules').addEventListener('click', closeRules);
 document.getElementById('btn-resume-rules').addEventListener('click', closeRules);
+
+window.addEventListener('beforeunload', () => {
+  if (online && (online.active || online.searching)) {
+    online.leaveRoom();
+  }
+});
 
 // Difficulty selector on start overlay
 document.querySelectorAll('#start-difficulty-grid .diff-btn').forEach((btn) => {
@@ -467,6 +874,9 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
   if (game.status !== 'playing') return;
 
   if (e.key >= '1' && e.key <= '6') {
@@ -479,7 +889,8 @@ document.addEventListener('keydown', (e) => {
     const active = game.getActivePile('player');
     if (active && isPileComplete(active.cards)) {
       e.preventDefault();
-      game.flipActivePile('player');
+      if (online.active) online.flipActivePile();
+      else game.flipActivePile('player');
     } else if (selection.hand.length > 0 && selection.hand.length === selection.table.length) {
       e.preventDefault();
       executeSelectedSwap();
@@ -491,7 +902,8 @@ document.addEventListener('keydown', (e) => {
     const active = game.getActivePile('player');
     if (active && isPileComplete(active.cards)) {
       e.preventDefault();
-      game.flipActivePile('player');
+      if (online.active) online.flipActivePile();
+      else game.flipActivePile('player');
     }
     return;
   }
@@ -501,8 +913,9 @@ document.addEventListener('keydown', (e) => {
       clearSelection();
       renderNow();
     } else if (game.getActivePile('player')) {
-      game.putDownPile('player');
       sound.putdown();
+      if (online.active) online.putDownPile();
+      else game.putDownPile('player');
     }
   }
 });

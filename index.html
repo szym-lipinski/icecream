@@ -38,18 +38,18 @@
 
         <div class="scoreboard" aria-live="polite">
           <div class="score-pill score-player">
-            <span class="score-label">Ty</span>
+            <span id="player-score-label" class="score-label">Ty</span>
             <strong id="player-score">0/6</strong>
           </div>
           <div class="timer-pill" id="game-timer" title="Czas rozgrywki">00:00</div>
           <div class="score-pill score-bot">
-            <span class="score-label">Bot</span>
+            <span id="opponent-score-label" class="score-label">Bot</span>
             <strong id="bot-score">0/6</strong>
           </div>
         </div>
 
         <div class="topbar-actions">
-          <button id="btn-bot-moves" class="text-btn" type="button" title="Pokaż lub ukryj podgląd ruchów bota">
+          <button id="btn-bot-moves" class="text-btn" type="button" title="Pokaż lub ukryj podgląd ruchów przeciwnika">
             Ruchy bota: Ukryte
           </button>
           <button id="btn-view-toggle" class="text-btn" type="button" title="Zmień układ kart w ręce">
@@ -60,18 +60,25 @@
           </button>
           <button id="btn-rules" class="text-btn" type="button">Zasady</button>
           <button id="btn-restart" class="text-btn" type="button">Nowa gra</button>
+          <button id="btn-leave-online" class="text-btn btn-danger-subtle hidden" type="button">Wyjdź</button>
         </div>
       </header>
 
       <main class="board" id="board">
-        <!-- Bot Zone -->
-        <section class="zone bot-zone" aria-label="Stosy bota">
+        <!-- Bot / Opponent Zone -->
+        <section class="zone bot-zone" aria-label="Stosy przeciwnika">
           <div class="zone-header">
             <div class="zone-title">
               <span class="dot dot-bot"></span>
-              <span>Bot</span>
+              <span id="opponent-zone-name">Bot</span>
               <span id="bot-difficulty-badge" class="pill-tag">Średni</span>
             </div>
+            <button
+              id="room-code-bar"
+              class="room-code-bar hidden"
+              type="button"
+              title="Kliknij, aby skopiować kod pokoju"
+            ></button>
             <div id="bot-status" class="bot-status" aria-live="polite">Tylko gotowe stosy</div>
           </div>
           <div id="bot-piles" class="piles-row bot-piles-row"></div>
@@ -145,17 +152,29 @@
           <h1>icecream</h1>
         </div>
         <p class="hero-subtitle">
-          Klasyczna gra karciana przeciwko botowi — skompletuj 6 stosów po 4 identyczne karty!
+          Klasyczna gra karciana — skompletuj 6 stosów po 4 identyczne karty przeciwko botowi lub znajomemu online!
         </p>
 
         <ul class="quick-rules">
-          <li><strong>6 stosów po 4 karty</strong> dla Ciebie i bota + <strong>4 odkryte</strong> na środku stołu.</li>
+          <li><strong>6 stosów po 4 karty</strong> dla każdego gracza + <strong>4 odkryte</strong> na środku stołu.</li>
           <li>Naraz trzymasz <strong>jeden stos w ręce</strong>. Wymieniaj 1–4 karty na taką samą liczbę ze stołu.</li>
           <li>Gotowy stos (4 takie same numery) <strong>odwróć</strong>, żeby pokazać, co w nim jest.</li>
         </ul>
 
+        <div class="nick-field-row">
+          <label for="start-nick-input" class="nick-label">Twój nick</label>
+          <input
+            id="start-nick-input"
+            class="nick-input"
+            type="text"
+            maxlength="16"
+            autocomplete="nickname"
+            placeholder="np. Szymon (opcjonalnie)"
+          />
+        </div>
+
         <div class="difficulty-block">
-          <div class="difficulty-label">Poziom bota</div>
+          <div class="difficulty-label">Gra z botem — poziom trudności</div>
           <div class="difficulty-grid" id="start-difficulty-grid" role="radiogroup" aria-label="Poziom trudności bota">
             <button type="button" class="diff-btn" data-diff="easy">
               <strong>Łatwy</strong>
@@ -172,13 +191,86 @@
           </div>
         </div>
 
-        <button id="btn-play" class="btn btn-primary btn-lg" type="button">
-          Graj!
-        </button>
+        <div class="start-actions-stack">
+          <button id="btn-play" class="btn btn-primary btn-lg" type="button">
+            Graj z botem!
+          </button>
+          <button id="btn-open-online" class="btn btn-online btn-lg" type="button">
+            Graj online (Multiplayer)
+          </button>
+        </div>
 
         <div class="modal-footer-meta">
           <span id="best-time-label"></span>
         </div>
+      </div>
+    </div>
+
+    <!-- Online Lobby Overlay (Pathball-style) -->
+    <div id="online-lobby" class="modal-backdrop hidden">
+      <div class="modal-card lobby-card">
+        <div class="lobby-eyebrow">GRAJ ONLINE · MULTIPLAYER</div>
+        <h2 class="lobby-heading">Lobby online</h2>
+
+        <div class="nick-field-row">
+          <label for="lobby-nick-input" class="nick-label">Twój nick</label>
+          <input
+            id="lobby-nick-input"
+            class="nick-input"
+            type="text"
+            maxlength="16"
+            autocomplete="nickname"
+            placeholder="np. Szymon (opcjonalnie)"
+          />
+        </div>
+
+        <p id="lobby-status" class="lobby-status" role="status" aria-live="polite">
+          Wybierz szybki mecz albo utwórz prywatny pokój dla znajomego.
+        </p>
+
+        <div id="firebase-setup-box" class="firebase-setup-box hidden">
+          <label for="firebase-config-input" class="nick-label">
+            Konfiguracja Firebase (wklej obiekt <code>firebaseConfig</code> z Firebase Console)
+          </label>
+          <textarea
+            id="firebase-config-input"
+            class="firebase-config-textarea"
+            rows="4"
+            placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"https://...-default-rtdb....firebasedatabase.app","projectId":"...","appId":"..."}'
+          ></textarea>
+          <button id="btn-save-firebase" class="btn btn-accent btn-sm" type="button">
+            Zapisz konfigurację w tej przeglądarce
+          </button>
+        </div>
+
+        <div id="lobby-choices" class="lobby-choices">
+          <button id="lobby-quick" class="btn btn-primary btn-lg" type="button">
+            Szybki mecz
+          </button>
+          <button id="lobby-create" class="btn btn-online btn-lg" type="button">
+            Utwórz prywatny pokój
+          </button>
+          <form id="lobby-join-form" class="lobby-join-row">
+            <input
+              id="lobby-code-input"
+              class="room-code-input"
+              type="text"
+              maxlength="8"
+              placeholder="KOD POKOJU"
+              aria-label="Kod prywatnego pokoju"
+            />
+            <button id="lobby-join" class="btn btn-accent" type="submit">
+              Dołącz kodem
+            </button>
+          </form>
+          <button id="lobby-back" class="btn btn-ghost" type="button">
+            Wróć do menu
+          </button>
+        </div>
+
+        <button id="lobby-cancel" class="btn btn-ghost btn-lg hidden" type="button">
+          Anuluj szukanie
+        </button>
       </div>
     </div>
 

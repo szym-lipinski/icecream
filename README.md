@@ -2,7 +2,7 @@
 
 👉 **Zagraj w przeglądarce:** [https://szym-lipinski.github.io/icecream/](https://szym-lipinski.github.io/icecream/)
 
-Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem. Projekt jest **open source** (licencja MIT) i hostowany na **GitHub Pages** bez żadnego kroku budowania.
+Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem **lub ze znajomym / losowym graczem online (Multiplayer przez Firebase Realtime Database)**. Projekt jest **open source** (licencja MIT) i hostowany na **GitHub Pages** bez żadnego kroku budowania.
 
 ## 🎮 Zasady gry
 
@@ -32,6 +32,22 @@ Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem.
 - **Trudny (Szybki)** — szybsze reakcje, lepsza pamięć i omijanie figur już odwróconych, maks. 2 karty naraz (przy odświeżaniu stołu zawsze po 1 karcie). Przed ostatnią wymianą dającą botowi wygraną następuje krótkie opóźnienie, dające szansę na kontrę.
 - **Specjalne okazje na stole (wszystkie poziomy)** — gdy na stole leżą **3 takie same karty**, a bot ma czwartą w stosie, bierze od razu wszystkie **3**; gdy na stole leżą **4 identyczne karty**, zawsze zabiera wszystkie **4** do dowolnego nieukończonego stosu, wyrzucając 4 z ręki.
 
+## 🌐 Tryb Multiplayer (Firebase Realtime Database)
+
+Gra obsługuje rozgrywkę online wzorowaną na architekturze **Pathball**:
+
+- **Twój nick** — opcjonalne pole na nick (zapisywane lokalnie; bez nicku grasz jako `Gracz 1` / `Gracz 2`).
+- **Szybki mecz** — wspólna kolejka matchmakingu (`matchmaking/queues/normal`) z transakcjami, heartbeatem co 15 s i automatycznym parowaniem dwóch graczy do pokoju.
+- **Utwórz prywatny pokój** — tworzy pokój z 4-znakowym kodem wyświetlanym nad planszą (kliknięcie kopiuje kod do schowka).
+- **Dołącz kodem** — dołączenie do prywatnego pokoju znajomego po wpisaniu 4-znakowego kodu.
+- **Atomowe wymiany kart** — każda wymiana na wspólnym stole wykonuje się przez transakcję Firebase (`runTransaction`), dzięki czemu przy jednoczesnym kliknięciu tej samej karty talia 52 kart nigdy się nie rozjeżdża, a spóźniony gracz widzi komunikat *„<Nick> Cię uprzedził!”*.
+
+### Konfiguracja własnej bazy Firebase
+
+1. Wejdź do [Firebase Console](https://console.firebase.google.com/) i utwórz nowy projekt.
+2. W menu **Build → Realtime Database** kliknij **Create Database** (wybierz region np. `europe-west1`) i w zakładce **Rules** wklej zawartość pliku [`database.rules.json`](database.rules.json).
+3. W **Project Settings → General → Your apps** dodaj aplikację **Web (`</>`)** i skopiuj obiekt `firebaseConfig` do pliku [`src/firebase-config.js`](src/firebase-config.js).
+
 ## 🚀 Uruchomienie lokalne
 
 Projekt nie wymaga `npm install` ani procesu budowania — wystarczy dowolny lokalny serwer statyczny:
@@ -57,11 +73,14 @@ Następnie otwórz `http://localhost:8000` w przeglądarce.
 ```text
 ├── index.html                    # Główny dokument HTML
 ├── style.css                     # Style, animacje i motyw graficzny
+├── database.rules.json           # Reguły bezpieczeństwa i indeksy Firebase Realtime Database
 ├── src/
-│   ├── main.js                   # Inicjalizacja aplikacji i pętla gry
+│   ├── main.js                   # Inicjalizacja aplikacji, tryb bota i online
+│   ├── online.js                 # Matchmaking, pokoje prywatne i transakcje Firebase
+│   ├── firebase-config.js        # Konfiguracja połączenia z projektem Firebase
 │   ├── game.js                   # Stan gry, talia i atomowe operacje na kartach
 │   ├── bot.js                    # Sztuczna inteligencja bota (3 poziomy)
-│   ├── ui.js                     # Renderowanie kart, drag & drop, modale
+│   ├── ui.js                     # Renderowanie kart, lobby online, drag & drop, modale
 │   └── audio.js                  # Syntezowane dźwięki Web Audio API
 ├── tests/
 │   └── verify.mjs                # Testy integralności logiki gry (Node.js)

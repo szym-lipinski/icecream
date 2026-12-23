@@ -1042,6 +1042,171 @@ body::after {
   color: var(--text-muted);
 }
 
+/* Online Multiplayer Lobby, Nickname & Room Code Bar */
+.btn-danger-subtle {
+  border-color: rgba(215, 92, 104, 0.42);
+  color: #ffb8bf;
+}
+
+.btn-danger-subtle:hover {
+  background: rgba(190, 30, 45, 0.25);
+  border-color: #e06d79;
+}
+
+.start-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-online {
+  color: var(--text);
+  background: linear-gradient(135deg, #275396 0%, #173463 100%);
+  border: 1px solid rgba(158, 192, 245, 0.42);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.3);
+}
+
+.btn-online:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.nick-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+
+.nick-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--brass);
+}
+
+.nick-input,
+.room-code-input,
+.firebase-config-textarea {
+  width: 100%;
+  appearance: none;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.32);
+  border: 1.5px solid rgba(212, 176, 100, 0.28);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nick-input:focus,
+.room-code-input:focus,
+.firebase-config-textarea:focus {
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 0 3px rgba(212, 176, 100, 0.2);
+}
+
+.room-code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  text-align: center;
+}
+
+.lobby-card {
+  gap: 14px;
+}
+
+.lobby-eyebrow {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+  text-align: center;
+}
+
+.lobby-heading {
+  margin: -8px 0 0;
+  font-family: var(--font-card);
+  font-size: 1.85rem;
+  color: var(--brass-bright);
+  text-align: center;
+}
+
+.lobby-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.26);
+  border: 1px solid rgba(212, 176, 100, 0.18);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.lobby-status.is-searching {
+  color: var(--brass-bright);
+  border-color: rgba(236, 208, 139, 0.5);
+  animation: goldPulse 1.1s ease-in-out infinite alternate;
+}
+
+.lobby-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.lobby-join-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.firebase-setup-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px dashed rgba(236, 208, 139, 0.45);
+}
+
+.firebase-config-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 500;
+  resize: vertical;
+}
+
+.room-code-bar {
+  appearance: none;
+  border-radius: 999px;
+  padding: 3px 12px;
+  background: rgba(32, 68, 124, 0.38);
+  border: 1px solid rgba(158, 192, 245, 0.5);
+  color: #e6effd;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+
+.room-code-bar:hover {
+  background: rgba(45, 92, 163, 0.55);
+  border-color: var(--brass-bright);
+}
+
+.room-code-bar:active {
+  transform: scale(0.97);
+}
+
 /* Rules Modal */
 .modal-header-row {
   display: flex;
