@@ -204,6 +204,15 @@ export class IcecreamBot {
 
   chooseNextPileToPick(flippedRanks, cfg) {
     const tableCounts = countRanks(this.game.table);
+    const tableIsFourOfAKind = isPileComplete(this.game.table);
+    let tableTripleRank = null;
+    for (const [r, c] of tableCounts.entries()) {
+      if (c === 3 && !flippedRanks.has(r)) {
+        tableTripleRank = r;
+        break;
+      }
+    }
+
     const unflipped = this.game.piles[this.side].filter((p) => !p.flipped);
     if (unflipped.length === 0) return null;
 
@@ -214,8 +223,23 @@ export class IcecreamBot {
       const memRanks = this.memory[pile.index];
       let score = 0;
 
-      if (!memRanks) {
-        score = 50 + this.rng() * 20;
+      if (tableIsFourOfAKind) {
+        // Any unflipped stack can take all 4 table cards; prefer sacrificing weaker stacks first
+        if (!memRanks) {
+          score = 500 + this.rng() * 20;
+        } else {
+          const memCounts = new Map();
+          let maxGroup = 0;
+          for (const r of memRanks) {
+            const next = (memCounts.get(r) || 0) + 1;
+            memCounts.set(r, next);
+            if (next > maxGroup) maxGroup = next;
+          }
+          score = maxGroup === 4 ? 1200 : 600 - maxGroup * 40 + this.rng() * 10;
+        }
+      } else if (!memRanks) {
+        // Explore unknown stacks eagerly, especially when 3-of-a-kind sits on the table
+        score = (tableTripleRank ? 95 : 50) + this.rng() * 20;
       } else {
         const memCounts = new Map();
         for (const r of memRanks) {
@@ -230,6 +254,7 @@ export class IcecreamBot {
           const onTable = tableCounts.get(r) || 0;
           let rScore = 0;
           if (inMem === 4) rScore = 1000;
+          else if (onTable === 3 && inMem >= 1) rScore = 950;
           else if (inMem + onTable >= 4) rScore = 500;
           else if (onTable > 0 && inMem > 0) rScore = inMem * 32 + onTable * 24;
           else if (inMem >= 3) rScore = 40;
@@ -239,7 +264,11 @@ export class IcecreamBot {
         }
         score = pileBest + this.rng() * 5;
 
-        if (this.recentChurnPiles.includes(pile.index) && unflipped.length > 1) {
+        if (
+          this.recentChurnPiles.includes(pile.index) &&
+          unflipped.length > 1 &&
+          pileBest < 500
+        ) {
           score -= 28;
         }
       }
@@ -325,6 +354,54 @@ export class IcecreamBot {
       return randBetween(cfg.pickDelayMs[0], cfg.pickDelayMs[1], this.rng);
     }
 
+    // 2.5) Special rule: 4 identical cards on the table -> ALWAYS take all 4 into the current stack!
+    if (isPileComplete(this.game.table) && !flippedRanks.has(this.game.table[0].rank)) {
+      const hIdx = [0, 1, 2, 3];
+      const tIdx = [0, 1, 2, 3];
+
+      if (this.isWinningSwap(activePile, hIdx, tIdx)) {
+        if (!this.pendingWinningSwapArmed) {
+          this.pendingWinningSwapArmed = true;
+          this.emitStatus(`Bot szykuje ostatnią wymianę (stos #${activePile.index + 1})...`);
+          return randBetween(cfg.winningSwapDelayMs[0], cfg.winningSwapDelayMs[1], this.rng);
+        }
+      }
+      this.pendingWinningSwapArmed = false;
+
+      const res = this.game.swapCards(this.side, hIdx, tIdx);
+      if (res.ok) {
+        this.stagnation = 0;
+        this.consecutiveNoMatchPicks = 0;
+        this.rememberPile(activePile.index, activePile.cards);
+        this.emitStatus(`Bot wymienił 4 karty (stos #${activePile.index + 1})`);
+        if (res.completedNow) {
+          return randBetween(cfg.flipDelayMs[0], cfg.flipDelayMs[1], this.rng);
+        }
+        return randBetween(cfg.thinkDelayMs[0], cfg.thinkDelayMs[1], this.rng);
+      }
+    }
+
+    // 2.6) If 3 identical cards sit on the table and we know ANOTHER unflipped stack has the 4th,
+    // switch to that stack immediately so the bot can take all 3 at once!
+    const tableCountsNow = countRanks(this.game.table);
+    const activeCountsNow = countRanks(activePile.cards);
+    for (const [tRank, tCount] of tableCountsNow.entries()) {
+      if (tCount === 3 && !flippedRanks.has(tRank) && !activeCountsNow.has(tRank)) {
+        const matchingOrUnknownOther = this.game.piles[this.side].find(
+          (p) =>
+            !p.flipped &&
+            p.index !== activePile.index &&
+            ((this.memory[p.index] && this.memory[p.index].includes(tRank)) || !this.memory[p.index])
+        );
+        if (matchingOrUnknownOther) {
+          this.pendingWinningSwapArmed = false;
+          this.game.putDownPile(this.side);
+          this.emitStatus(`Bot odkłada stos #${activePile.index + 1}`);
+          return randBetween(cfg.putDownDelayMs[0], cfg.putDownDelayMs[1], this.rng);
+        }
+      }
+    }
+
     // 3) Evaluate best direct swap
     const scoredRanks = this.evaluateRanks(
       activePile.cards,
@@ -335,7 +412,13 @@ export class IcecreamBot {
     );
 
     let chosen = scoredRanks[0] || null;
-    if (scoredRanks.length > 1 && this.rng() < cfg.missBestChance) {
+    // Never miss a move that completes 4-of-a-kind right away (including 3 on table + 1 in stack)
+    if (
+      scoredRanks.length > 1 &&
+      chosen &&
+      chosen.total < 4 &&
+      this.rng() < cfg.missBestChance
+    ) {
       chosen = scoredRanks[1];
     }
 
@@ -343,7 +426,7 @@ export class IcecreamBot {
       (p) => !p.flipped && p.index !== activePile.index
     ).length;
 
-    // Direct improving swap (strictly capped by cfg.maxSwap: 1 on Easy, 2 on Medium/Hard)
+    // Direct improving swap (capped by cfg.maxSwap, EXCEPT when 3 matching cards on table + 1 in stack -> take all 3!)
     if (chosen && chosen.inTable > 0 && chosen.inHand > 0) {
       const tableIndices = [];
       for (let i = 0; i < this.game.table.length; i++) {
@@ -360,7 +443,9 @@ export class IcecreamBot {
       }
       giveCandidates.sort((a, b) => b.isDead - a.isDead || a.tie - b.tie);
 
-      const swapCount = Math.min(tableIndices.length, giveCandidates.length, cfg.maxSwap);
+      const effectiveMaxSwap =
+        chosen.inTable >= 3 && chosen.inHand >= 1 ? 4 : cfg.maxSwap;
+      const swapCount = Math.min(tableIndices.length, giveCandidates.length, effectiveMaxSwap);
       if (swapCount > 0) {
         const hIdx = giveCandidates.slice(0, swapCount).map((c) => c.index);
         const tIdx = tableIndices.slice(0, swapCount);
@@ -437,11 +522,16 @@ export class IcecreamBot {
     }
 
     giveCandidates.sort((a, b) => b.priority - a.priority || a.tie - b.tie);
+    const churnTableCounts = countRanks(this.game.table);
     const tableOrder = shuffle([0, 1, 2, 3], this.rng);
     tableOrder.sort((a, b) => {
-      const aDead = flippedRanks.has(this.game.table[a].rank) ? 1 : 0;
-      const bDead = flippedRanks.has(this.game.table[b].rank) ? 1 : 0;
-      return aDead - bDead;
+      const aRank = this.game.table[a].rank;
+      const bRank = this.game.table[b].rank;
+      const aDead = flippedRanks.has(aRank) ? 1 : 0;
+      const bDead = flippedRanks.has(bRank) ? 1 : 0;
+      if (aDead !== bDead) return aDead - bDead;
+      // Avoid breaking pairs/triples on the table when churning a single card
+      return (churnTableCounts.get(aRank) || 1) - (churnTableCounts.get(bRank) || 1);
     });
 
     // Always churn strictly 1 single card at a time so the player is never flooded

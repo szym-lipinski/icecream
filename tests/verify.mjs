@@ -142,6 +142,53 @@ function testCoreRules() {
   assert.equal(botWinGame.status, 'finished', 'Bot should execute winning swap after the delay');
   assert.equal(botWinGame.winner, 'bot');
 
+  // Verify Easy bot takes ALL 3 matching cards at once when 3 are on the table and 1 is in its stack
+  const tripleGame = new IcecreamGame({ rng: mulberry32(333), difficulty: 'easy' });
+  tripleGame.start();
+  tripleGame.piles.bot[0].cards = [
+    { id: 301, rank: 'K', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 13 },
+    { id: 302, rank: '2', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 2 },
+    { id: 303, rank: '5', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 5 },
+    { id: 304, rank: '8', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 8 },
+  ];
+  tripleGame.table = [
+    { id: 305, rank: 'K', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 13 },
+    { id: 306, rank: 'K', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 13 },
+    { id: 307, rank: 'K', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 13 },
+    { id: 308, rank: '9', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 9 },
+  ];
+  tripleGame.pickUpPile('bot', 0);
+  const tripleBot = new IcecreamBot(tripleGame, { side: 'bot', rng: mulberry32(11) });
+  tripleBot.step();
+  assert.equal(isPileComplete(tripleGame.piles.bot[0].cards), true, 'Bot should take all 3 Kings at once');
+  assert.equal(tripleGame.piles.bot[0].cards.every((c) => c.rank === 'K'), true);
+
+  // Verify Easy bot ALWAYS takes all 4 identical cards from the table into any stack (4<->4 swap)
+  const quadGame = new IcecreamGame({ rng: mulberry32(444), difficulty: 'easy' });
+  quadGame.start();
+  quadGame.piles.bot[0].cards = [
+    { id: 401, rank: '2', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 2 },
+    { id: 402, rank: '4', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 4 },
+    { id: 403, rank: '6', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 6 },
+    { id: 404, rank: '8', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 8 },
+  ];
+  quadGame.table = [
+    { id: 405, rank: 'J', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 11 },
+    { id: 406, rank: 'J', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 11 },
+    { id: 407, rank: 'J', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 11 },
+    { id: 408, rank: 'J', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 11 },
+  ];
+  quadGame.pickUpPile('bot', 0);
+  const quadBot = new IcecreamBot(quadGame, { side: 'bot', rng: mulberry32(19) });
+  quadBot.step();
+  assert.equal(isPileComplete(quadGame.piles.bot[0].cards), true, 'Bot should take all 4 Jacks at once');
+  assert.equal(quadGame.piles.bot[0].cards.every((c) => c.rank === 'J'), true);
+  assert.deepEqual(
+    quadGame.table.map((c) => c.rank),
+    ['2', '4', '6', '8'],
+    'Bot should discard all 4 hand cards onto the table'
+  );
+
   console.log('✓ Core rules & validation tests passed');
 }
 

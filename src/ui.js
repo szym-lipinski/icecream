@@ -31,6 +31,7 @@ export class GameUI {
       btnPutdown: document.getElementById('btn-putdown'),
       btnSound: document.getElementById('btn-sound'),
       btnViewToggle: document.getElementById('btn-view-toggle'),
+      btnBotMoves: document.getElementById('btn-bot-moves'),
       board: document.getElementById('board'),
       fxLayer: document.getElementById('fx-layer'),
       icecreamBanner: document.getElementById('icecream-banner'),
@@ -56,15 +57,26 @@ export class GameUI {
     this.arrivingTimers = new Map(); // slotIndex -> timeoutId
     this.bannerTimer = null;
     this.dragHandIndex = null;
+    this.hideBotMoves = true;
+    this.lastRawBotStatus = 'Gotowy do gry';
   }
 
-  clearAnimations() {
+  clearBotFlightAnimations() {
     for (const timer of this.arrivingTimers.values()) {
       clearTimeout(timer);
     }
     this.arrivingTimers.clear();
     this.arrivingTableSlots.clear();
     if (this.el.fxLayer) this.el.fxLayer.innerHTML = '';
+    if (this.el.tableCards) {
+      this.el.tableCards
+        .querySelectorAll('.playing-card.is-arriving')
+        .forEach((el) => el.classList.remove('is-arriving'));
+    }
+  }
+
+  clearAnimations() {
+    this.clearBotFlightAnimations();
     if (this.bannerTimer) {
       clearTimeout(this.bannerTimer);
       this.bannerTimer = null;
@@ -303,6 +315,25 @@ export class GameUI {
     });
   }
 
+  setHideBotMoves(hidden) {
+    this.hideBotMoves = Boolean(hidden);
+    document.body.dataset.botMoves = this.hideBotMoves ? 'hidden' : 'visible';
+    if (this.el.btnBotMoves) {
+      this.el.btnBotMoves.textContent = this.hideBotMoves
+        ? 'Ruchy bota: Ukryte'
+        : 'Ruchy bota: Widoczne';
+      this.el.btnBotMoves.title = this.hideBotMoves
+        ? 'Domyślnie ukryte: widać tylko gotowe odwrócone stosy bota. Kliknij, aby pokazać ruchy bota.'
+        : 'Ruchy i animacje kart bota są widoczne. Kliknij, aby je ukryć.';
+    }
+    if (this.hideBotMoves) {
+      this.clearBotFlightAnimations();
+      this.el.botStatus.textContent = 'Tylko gotowe stosy';
+    } else {
+      this.el.botStatus.textContent = this.lastRawBotStatus || 'Gotowy do gry';
+    }
+  }
+
   updateViewMode(mode) {
     const isFan = mode === 'fan';
     document.body.dataset.handView = isFan ? 'fan' : 'flat';
@@ -322,7 +353,11 @@ export class GameUI {
     this.el.btnSound.setAttribute('aria-pressed', enabled ? 'true' : 'false');
   }
 
-  setBotStatus(message) {
+  setBotStatus(message, opts = {}) {
+    this.lastRawBotStatus = message;
+    if (this.hideBotMoves && !opts.forceVisible) {
+      return;
+    }
     this.el.botStatus.textContent = message;
   }
 
@@ -514,10 +549,10 @@ export class GameUI {
     const activePlayerPile = game.getActivePile('player');
     const playerCompleteHeld = activePlayerPile ? isPileComplete(activePlayerPile.cards) : false;
 
-    // Render bot piles
+    // Render bot piles (in default hidden-moves mode, only flipped completed stacks are revealed)
     this.el.botPiles.innerHTML = '';
     for (const pile of game.piles.bot) {
-      const isActive = game.activePileIndex.bot === pile.index;
+      const isActive = !this.hideBotMoves && game.activePileIndex.bot === pile.index;
       this.el.botPiles.appendChild(this.renderPileSlot('bot', pile, isActive, false));
     }
 

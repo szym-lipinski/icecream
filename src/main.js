@@ -5,6 +5,24 @@ import { GameUI } from './ui.js';
 
 const BEST_TIME_KEY = (diff) => `icecream_best_ms_${diff}`;
 const HAND_VIEW_KEY = 'icecream_hand_view';
+const BOT_MOVES_KEY = 'icecream_bot_moves';
+
+function loadHideBotMoves() {
+  try {
+    // Default is true (hidden bot moves — only completed flipped stacks are shown)
+    return localStorage.getItem(BOT_MOVES_KEY) !== 'visible';
+  } catch {
+    return true;
+  }
+}
+
+function saveHideBotMoves(hidden) {
+  try {
+    localStorage.setItem(BOT_MOVES_KEY, hidden ? 'hidden' : 'visible');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function loadHandView() {
   try {
@@ -52,6 +70,7 @@ const selection = {
 
 let selectedDifficulty = 'medium';
 let handView = loadHandView();
+let hideBotMoves = loadHideBotMoves();
 let timerInterval = null;
 let endModalTimer = null;
 let game = null;
@@ -95,17 +114,20 @@ function handleGameEvent(evt) {
 
   if (evt.type === 'swap') {
     if (evt.side === 'bot') {
-      // Trigger flying card animation BEFORE re-rendering so pre-swap DOM positions are intact
-      ui.animateBotSwap(evt.pileIndex, evt.tableIndices, evt.inCards, evt.outCards);
-
-      // Check if bot snatched any card currently selected by the player
       const snatched = selection.table.filter((ti) => evt.tableIndices.includes(ti));
       if (snatched.length > 0) {
         selection.table = selection.table.filter((ti) => !evt.tableIndices.includes(ti));
-        ui.showToast('Bot Cię uprzedził!');
-        sound.snatched();
-      } else {
-        sound.swapBot();
+      }
+
+      if (!hideBotMoves) {
+        // Trigger flying card animation BEFORE re-rendering so pre-swap DOM positions are intact
+        ui.animateBotSwap(evt.pileIndex, evt.tableIndices, evt.inCards, evt.outCards);
+        if (snatched.length > 0) {
+          ui.showToast('Bot Cię uprzedził!');
+          sound.snatched();
+        } else {
+          sound.swapBot();
+        }
       }
     } else {
       ui.markTableFlash(evt.tableIndices, 'flash-player');
@@ -136,6 +158,7 @@ function handleGameEvent(evt) {
       );
     } else {
       sound.flipBot();
+      ui.setBotStatus(`Odwrócono gotowy stos (4× ${evt.rank})`, { forceVisible: true });
       ui.showToast(
         evt.autoWin
           ? 'Bot skompletował wszystkie 6 stosów!'
@@ -322,7 +345,10 @@ function startNewGame(difficulty = selectedDifficulty) {
   ui.hideStartModal();
   ui.hideEndModal();
   ui.hideRulesModal();
-  ui.setBotStatus('Start! Rozgląda się po stosach...');
+  ui.setBotStatus(
+    hideBotMoves ? 'Tylko gotowe stosy' : 'Start! Rozgląda się po stosach...',
+    { forceVisible: true }
+  );
   ui.showToast('Start! Kliknij stos 1–6', 1800);
   sound.ensureContext();
   bot.start();
@@ -394,6 +420,14 @@ document.getElementById('btn-view-toggle').addEventListener('click', () => {
   saveHandView(handView);
   ui.updateViewMode(handView);
   sound.select();
+});
+
+document.getElementById('btn-bot-moves').addEventListener('click', () => {
+  hideBotMoves = !hideBotMoves;
+  saveHideBotMoves(hideBotMoves);
+  ui.setHideBotMoves(hideBotMoves);
+  sound.select();
+  renderNow();
 });
 
 function openRules() {
@@ -478,6 +512,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Initial view
+ui.setHideBotMoves(hideBotMoves);
 ui.updateViewMode(handView);
 ui.updateSoundIcon(sound.enabled);
 ui.updateBestTimeDisplay(

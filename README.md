@@ -22,6 +22,7 @@ Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem.
 - **Szybka wymiana 1↔1** — przeciągnij kartę z ręki bezpośrednio na wybraną kartę na stole **lub** kliknij dwukrotnie kartę na stole, gdy w ręce zaznaczona jest dokładnie jedna karta.
 - **Odwrócenie gotowego stosu** — kliknij przycisk **„Odwróć stos!”**, kliknij jego slot albo naciśnij **`Spacja`** / **`F`**.
 - **Przełącznik widoku** — przycisk **„Widok: Wachlarz / Stół”** pozwala przełączać układ Twoich kart między kartami trzymanymi w dłoni a płaskim układem na stole.
+- **Ukryte ruchy bota (domyślnie)** — domyślnie ruchy bota są niewidoczne i u bota pojawiają się wyłącznie gotowe, odwrócone stosy (przycisk **„Ruchy bota: Ukryte / Widoczne”** pozwala włączyć pełny podgląd animacji bota).
 - **Pauza / Zasady** — przycisk **Zasady** (zatrzymuje grę na czas czytania).
 
 ## 🤖 Poziomy bota
@@ -29,6 +30,7 @@ Prosta, klasyczna przeglądarkowa gra karciana, w której mierzysz się z botem.
 - **Łatwy (Spokojny)** — wolniejsze reakcje i wymiana po 1 karcie naraz.
 - **Średni (Klasyczny)** — zapamiętuje przeglądane stosy i wymienia maks. 2 karty naraz.
 - **Trudny (Szybki)** — szybsze reakcje, lepsza pamięć i omijanie figur już odwróconych, maks. 2 karty naraz (przy odświeżaniu stołu zawsze po 1 karcie). Przed ostatnią wymianą dającą botowi wygraną następuje krótkie opóźnienie, dające szansę na kontrę.
+- **Specjalne okazje na stole (wszystkie poziomy)** — gdy na stole leżą **3 takie same karty**, a bot ma czwartą w stosie, bierze od razu wszystkie **3**; gdy na stole leżą **4 identyczne karty**, zawsze zabiera wszystkie **4** do dowolnego nieukończonego stosu, wyrzucając 4 z ręki.
 
 ## 🚀 Uruchomienie lokalne
 
