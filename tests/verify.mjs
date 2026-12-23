@@ -189,6 +189,80 @@ function testCoreRules() {
     'Bot should discard all 4 hand cards onto the table'
   );
 
+  // Anti-loop regression #1: [K, K, Q, 5] vs table [Q, 9, 8, 2] with idle player must NEVER ping-pong K <-> Q
+  const loopGame1 = new IcecreamGame({ rng: mulberry32(555), difficulty: 'medium' });
+  loopGame1.start();
+  for (let i = 0; i < 5; i++) {
+    loopGame1.piles.bot[i].cards = [0, 1, 2, 3].map((s) => ({
+      id: 500 + i * 10 + s,
+      rank: ranks[i],
+      suit: 'spades',
+      symbol: '♠',
+      color: 'dark',
+      suitLabel: 'pik',
+      value: i + 1,
+    }));
+    loopGame1.piles.bot[i].flipped = true;
+    loopGame1.piles.bot[i].completedRank = ranks[i];
+  }
+  loopGame1.piles.bot[5].cards = [
+    { id: 560, rank: 'K', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 13 },
+    { id: 561, rank: 'K', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 13 },
+    { id: 562, rank: 'Q', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 12 },
+    { id: 563, rank: '7', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 7 },
+  ];
+  loopGame1.table = [
+    { id: 564, rank: 'Q', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 12 },
+    { id: 565, rank: '9', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 9 },
+    { id: 566, rank: '8', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 8 },
+    { id: 567, rank: '10', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 10 },
+  ];
+  const antiLoopBot1 = new IcecreamBot(loopGame1, { side: 'bot', rng: mulberry32(23) });
+  for (let step = 0; step < 30; step++) {
+    antiLoopBot1.step();
+  }
+  assert.equal(
+    loopGame1.stats.botSwaps <= 1,
+    true,
+    `Bot must not loop swaps when player is idle (got ${loopGame1.stats.botSwaps} swaps in 30 steps)`
+  );
+  const remainingKings = loopGame1.piles.bot[5].cards.filter((c) => c.rank === 'K').length;
+  assert.equal(remainingKings, 2, 'Bot must keep its pair of Kings instead of ping-ponging for Queen');
+
+  // Anti-loop regression #2: [K, K, K, 7] vs table [9, 8, 10, J] with idle player does 1 churn then waits calmly
+  const loopGame2 = new IcecreamGame({ rng: mulberry32(777), difficulty: 'hard' });
+  loopGame2.start();
+  for (let i = 0; i < 5; i++) {
+    loopGame2.piles.bot[i].cards = [0, 1, 2, 3].map((s) => ({
+      id: 600 + i * 10 + s,
+      rank: ranks[i],
+      suit: 'spades',
+      symbol: '♠',
+      color: 'dark',
+      suitLabel: 'pik',
+      value: i + 1,
+    }));
+    loopGame2.piles.bot[i].flipped = true;
+    loopGame2.piles.bot[i].completedRank = ranks[i];
+  }
+  loopGame2.piles.bot[5].cards = [
+    { id: 660, rank: 'K', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 13 },
+    { id: 661, rank: 'K', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 13 },
+    { id: 662, rank: 'K', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 13 },
+    { id: 663, rank: '7', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 7 },
+  ];
+  loopGame2.table = [
+    { id: 664, rank: '9', suit: 'diamonds', symbol: '♦', color: 'red', suitLabel: 'karo', value: 9 },
+    { id: 665, rank: '8', suit: 'spades', symbol: '♠', color: 'dark', suitLabel: 'pik', value: 8 },
+    { id: 666, rank: '10', suit: 'hearts', symbol: '♥', color: 'red', suitLabel: 'kier', value: 10 },
+    { id: 667, rank: 'J', suit: 'clubs', symbol: '♣', color: 'dark', suitLabel: 'trefl', value: 11 },
+  ];
+  const antiLoopBot2 = new IcecreamBot(loopGame2, { side: 'bot', rng: mulberry32(29) });
+  for (let step = 0; step < 30; step++) {
+    antiLoopBot2.step();
+  }
+  assert.equal(loopGame2.stats.botSwaps, 1, 'Bot should churn once and wait for opponent move');
+
   console.log('✓ Core rules & validation tests passed');
 }
 
