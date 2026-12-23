@@ -927,6 +927,42 @@ export class OnlineController {
     return { ok: true };
   }
 
+  /**
+   * Rematch / new-round vote: a new round starts only once BOTH players agree.
+   * Returns { ok, started } — started=true when this vote completed the agreement.
+   */
+  async requestRematch() {
+    if (!this.active || !this.room) return { ok: false, started: false };
+    const { ref, runTransaction } = this.sdk;
+    const myKey = `p${this.me}`;
+    const oppKey = this.me === 1 ? 'p2' : 'p1';
+    const allHere = this.allHere;
+    let started = false;
+
+    const res = await runTransaction(ref(this.db, `rooms/${this.room}/state`), (cur) => {
+      started = false;
+      if (!cur) {
+        started = true;
+        return createInitialRoomState(1, allHere, this.serverNow());
+      }
+      const nextRound = (cur.round || 1) + 1;
+      if (!allHere) {
+        // Alone in a private room: just re-deal and wait for a friend
+        return createInitialRoomState(nextRound, false, this.serverNow());
+      }
+      if (cur.status === 'waiting') return cur;
+      const votes = { ...(cur.rematch || {}), [myKey]: true };
+      if (votes[oppKey]) {
+        started = true;
+        return createInitialRoomState(nextRound, true, this.serverNow());
+      }
+      return { ...cur, rematch: votes };
+    }).catch(() => null);
+
+    this.touch(this.room);
+    return { ok: Boolean(res?.committed), started };
+  }
+
   async leaveRoom() {
     if (this.searching) {
       await this.stopSearch();

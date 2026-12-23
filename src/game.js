@@ -206,18 +206,6 @@ export class IcecreamGame {
     return event;
   }
 
-  getFlippedRanks() {
-    const set = new Set();
-    for (const side of ['player', 'bot']) {
-      for (const pile of this.piles[side]) {
-        if (pile.flipped && pile.completedRank) {
-          set.add(pile.completedRank);
-        }
-      }
-    }
-    return set;
-  }
-
   pickUpPile(side, pileIndex) {
     if (this.status !== 'playing') {
       return { ok: false, reason: 'not-playing' };

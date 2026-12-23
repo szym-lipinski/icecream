@@ -58,6 +58,10 @@ export class GameUI {
       statSwaps: document.getElementById('stat-swaps'),
       statBest: document.getElementById('stat-best'),
       bestTimeLabel: document.getElementById('best-time-label'),
+      menuMode: document.getElementById('menu-mode'),
+      menuBot: document.getElementById('menu-bot'),
+      rematchStatus: document.getElementById('rematch-status'),
+      btnPlayAgain: document.getElementById('btn-play-again'),
     };
 
     this.toastTimer = null;
@@ -67,7 +71,8 @@ export class GameUI {
     this.arrivingTableSlots = new Set(); // slotIndex hidden while flying card lands
     this.arrivingTimers = new Map(); // slotIndex -> timeoutId
     this.bannerTimer = null;
-    this.dragHandIndex = null;
+    this.pointerDrag = null;
+    this.suppressClickUntil = 0;
     this.hideBotMoves = true;
     this.lastRawBotStatus = 'Gotowy do gry';
     this.onlineMeta = {
@@ -98,6 +103,173 @@ export class GameUI {
           .catch(() => {});
       });
     }
+
+    // Unified Pointer Events drag & drop (works on iPad/Android tablets, phones, and desktop mice)
+    window.addEventListener('pointermove', (e) => this.handleGlobalPointerMove(e), {
+      passive: false,
+    });
+    window.addEventListener('pointerup', (e) => this.handleGlobalPointerUp(e));
+    window.addEventListener('pointercancel', (e) => this.handleGlobalPointerCancel(e));
+  }
+
+  startPointerDrag(e, handIndex, card, cardEl) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!e.isPrimary) return;
+    this.cleanupPointerDrag();
+    const rect = cardEl.getBoundingClientRect();
+    if (this.el.handCards?.setPointerCapture) {
+      try {
+        this.el.handCards.setPointerCapture(e.pointerId);
+      } catch (_) {
+        // Ignore synthetic events without active pointer registration
+      }
+    }
+    this.pointerDrag = {
+      pointerId: e.pointerId,
+      handIndex,
+      card,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      active: false,
+      ghostEl: null,
+      hoverTableIndex: null,
+    };
+  }
+
+  findTableIndexAtPoint(clientX, clientY) {
+    const hitEl = document.elementFromPoint(clientX, clientY);
+    const directCard = hitEl ? hitEl.closest('#table-cards .playing-card') : null;
+    if (directCard && directCard.dataset.tableIndex !== undefined) {
+      return Number(directCard.dataset.tableIndex);
+    }
+
+    if (!this.el.tableCards) return null;
+    const cards = this.el.tableCards.querySelectorAll('.playing-card');
+    const pad = 10;
+    let bestIdx = null;
+    let bestDist = Infinity;
+    cards.forEach((el, idx) => {
+      const r = el.getBoundingClientRect();
+      if (
+        clientX >= r.left - pad &&
+        clientX <= r.right + pad &&
+        clientY >= r.top - pad &&
+        clientY <= r.bottom + pad
+      ) {
+        const cx = (r.left + r.right) / 2;
+        const cy = (r.top + r.bottom) / 2;
+        const dist = Math.hypot(clientX - cx, clientY - cy);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = el.dataset.tableIndex !== undefined ? Number(el.dataset.tableIndex) : idx;
+        }
+      }
+    });
+    return bestIdx;
+  }
+
+  handleGlobalPointerMove(e) {
+    const d = this.pointerDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+
+    if (!d.active) {
+      if (Math.hypot(dx, dy) < 8) return;
+      d.active = true;
+
+      if (this.el.fxLayer) {
+        const ghost = this.createPlayingCard(d.card);
+        ghost.classList.add('drag-ghost-card');
+        ghost.style.width = `${d.width}px`;
+        ghost.style.height = `${d.height}px`;
+        this.el.fxLayer.appendChild(ghost);
+        d.ghostEl = ghost;
+      }
+
+      const sourceCard = this.el.handCards?.querySelectorAll('.playing-card')?.[d.handIndex];
+      if (sourceCard) sourceCard.classList.add('is-dragging');
+    }
+
+    if (e.cancelable) e.preventDefault();
+
+    if (d.ghostEl) {
+      const x = e.clientX - d.offsetX;
+      const y = e.clientY - d.offsetY;
+      d.ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.05) rotate(2deg)`;
+    }
+
+    const nextHover = this.findTableIndexAtPoint(e.clientX, e.clientY);
+    if (nextHover !== d.hoverTableIndex) {
+      d.hoverTableIndex = nextHover;
+      this.syncDragHighlightClasses();
+    }
+  }
+
+  handleGlobalPointerUp(e) {
+    const d = this.pointerDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+
+    const wasActive = d.active;
+    const handIdx = d.handIndex;
+    const dropTableIdx = wasActive
+      ? this.findTableIndexAtPoint(e.clientX, e.clientY) ?? d.hoverTableIndex
+      : null;
+    this.cleanupPointerDrag();
+
+    this.suppressClickUntil = Date.now() + 320;
+    if (wasActive) {
+      if (dropTableIdx !== null && Number.isInteger(dropTableIdx)) {
+        this.handlers.onDirectSwap(handIdx, dropTableIdx);
+      }
+    } else {
+      this.handlers.onHandCardClick(handIdx);
+    }
+  }
+
+  handleGlobalPointerCancel(e) {
+    const d = this.pointerDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    this.suppressClickUntil = Date.now() + 250;
+    this.cleanupPointerDrag();
+  }
+
+  syncDragHighlightClasses() {
+    const d = this.pointerDrag;
+    if (this.el.tableCards) {
+      this.el.tableCards.querySelectorAll('.playing-card').forEach((el, idx) => {
+        el.classList.toggle('is-drop-target', Boolean(d && d.active && d.hoverTableIndex === idx));
+      });
+    }
+    if (this.el.handCards) {
+      this.el.handCards.querySelectorAll('.playing-card').forEach((el, idx) => {
+        el.classList.toggle('is-dragging', Boolean(d && d.active && d.handIndex === idx));
+      });
+    }
+  }
+
+  cleanupPointerDrag() {
+    if (this.pointerDrag) {
+      if (this.el.handCards?.releasePointerCapture) {
+        try {
+          if (this.el.handCards.hasPointerCapture(this.pointerDrag.pointerId)) {
+            this.el.handCards.releasePointerCapture(this.pointerDrag.pointerId);
+          }
+        } catch (_) {
+          // Ignore already-released pointers
+        }
+      }
+      if (this.pointerDrag.ghostEl) {
+        this.pointerDrag.ghostEl.remove();
+      }
+    }
+    this.pointerDrag = null;
+    this.syncDragHighlightClasses();
   }
 
   setOnlineMeta(meta) {
@@ -179,7 +351,9 @@ export class GameUI {
     }
     this.arrivingTimers.clear();
     this.arrivingTableSlots.clear();
-    if (this.el.fxLayer) this.el.fxLayer.innerHTML = '';
+    if (this.el.fxLayer) {
+      this.el.fxLayer.querySelectorAll('.flying-card').forEach((el) => el.remove());
+    }
     if (this.el.tableCards) {
       this.el.tableCards
         .querySelectorAll('.playing-card.is-arriving')
@@ -188,6 +362,7 @@ export class GameUI {
   }
 
   clearAnimations() {
+    this.cleanupPointerDrag();
     this.clearBotFlightAnimations();
     if (this.bannerTimer) {
       clearTimeout(this.bannerTimer);
@@ -537,7 +712,6 @@ export class GameUI {
     btn.className = `playing-card ${card.color}`;
     if (opts.selected) btn.classList.add('is-selected');
     if (opts.hintMatch) btn.classList.add('is-hint-match');
-    if (opts.deadRank) btn.classList.add('is-dead-rank');
     if (opts.flashClass) btn.classList.add(opts.flashClass);
 
     btn.setAttribute('aria-label', `${card.rank} ${card.suitLabel}`);
@@ -569,14 +743,6 @@ export class GameUI {
       chip.className = 'select-order-chip';
       chip.textContent = String(opts.selectOrder);
       btn.appendChild(chip);
-    }
-
-    if (opts.deadRank) {
-      const dead = document.createElement('span');
-      dead.className = 'card-dead-dot';
-      dead.textContent = 'zajęta';
-      dead.title = 'Ta figura została już odwrócona na gotowym stosie';
-      btn.appendChild(dead);
     }
 
     return btn;
@@ -674,7 +840,6 @@ export class GameUI {
       this.el.botDiffBadge.textContent = diffCfg.label;
     }
 
-    const flippedRanks = game.getFlippedRanks();
     const activePlayerPile = game.getActivePile('player');
     const playerCompleteHeld = activePlayerPile ? isPileComplete(activePlayerPile.cards) : false;
 
@@ -702,43 +867,28 @@ export class GameUI {
     game.table.forEach((card, idx) => {
       const selIdx = selection.table.indexOf(idx);
       const isSelected = selIdx !== -1;
-      const isDead = flippedRanks.has(card.rank);
       const hintMatch =
-        activePlayerPile && !playerCompleteHeld && !isDead && handRankCounts.has(card.rank);
+        activePlayerPile && !playerCompleteHeld && handRankCounts.has(card.rank);
       const flashClass = this.flashTableSlots.get(idx) || null;
       const isArriving = this.arrivingTableSlots.has(idx);
 
       const cardEl = this.createPlayingCard(card, {
         selected: isSelected,
         hintMatch,
-        deadRank: isDead,
         flashClass,
         selectOrder: isSelected ? selIdx + 1 : 0,
       });
+      cardEl.dataset.tableIndex = String(idx);
       if (isArriving) cardEl.classList.add('is-arriving');
+      if (this.pointerDrag?.active && this.pointerDrag.hoverTableIndex === idx) {
+        cardEl.classList.add('is-drop-target');
+      }
 
-      cardEl.addEventListener('click', () => this.handlers.onTableCardClick(idx));
+      cardEl.addEventListener('click', () => {
+        if (Date.now() < this.suppressClickUntil) return;
+        this.handlers.onTableCardClick(idx);
+      });
       cardEl.addEventListener('dblclick', () => this.handlers.onTableCardDblClick(idx));
-
-      // Drag-over & drop for instant 1<->1 swap
-      cardEl.addEventListener('dragover', (e) => {
-        if (this.dragHandIndex !== null) {
-          e.preventDefault();
-          cardEl.classList.add('is-drop-target');
-        }
-      });
-      cardEl.addEventListener('dragleave', () => {
-        cardEl.classList.remove('is-drop-target');
-      });
-      cardEl.addEventListener('drop', (e) => {
-        e.preventDefault();
-        cardEl.classList.remove('is-drop-target');
-        const handIdx = this.dragHandIndex;
-        this.dragHandIndex = null;
-        if (handIdx !== null) {
-          this.handlers.onDirectSwap(handIdx, idx);
-        }
-      });
 
       this.el.tableCards.appendChild(cardEl);
     });
@@ -774,31 +924,28 @@ export class GameUI {
         const selIdx = selection.hand.indexOf(idx);
         const isSelected = selIdx !== -1;
         const groupCount = handRankCounts.get(card.rank) || 1;
-        const isDead = flippedRanks.has(card.rank);
         const flashClass = this.flashHandSlots.has(idx) ? 'flash-player' : null;
 
         const cardEl = this.createPlayingCard(card, {
           selected: isSelected,
           groupCount,
-          deadRank: isDead && !playerCompleteHeld,
           flashClass,
           selectOrder: isSelected ? selIdx + 1 : 0,
         });
 
-        cardEl.draggable = !playerCompleteHeld;
-        cardEl.addEventListener('dragstart', (e) => {
-          this.dragHandIndex = idx;
+        cardEl.draggable = false;
+        if (this.pointerDrag?.active && this.pointerDrag.handIndex === idx) {
           cardEl.classList.add('is-dragging');
-          if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(idx));
-          }
+        }
+        if (!playerCompleteHeld) {
+          cardEl.addEventListener('pointerdown', (e) =>
+            this.startPointerDrag(e, idx, card, cardEl)
+          );
+        }
+        cardEl.addEventListener('click', () => {
+          if (Date.now() < this.suppressClickUntil) return;
+          this.handlers.onHandCardClick(idx);
         });
-        cardEl.addEventListener('dragend', () => {
-          this.dragHandIndex = null;
-          cardEl.classList.remove('is-dragging');
-        });
-        cardEl.addEventListener('click', () => this.handlers.onHandCardClick(idx));
 
         this.el.handCards.appendChild(cardEl);
       });
@@ -847,7 +994,13 @@ export class GameUI {
     }
   }
 
-  showStartModal() {
+  showStartPanel(panel = 'mode') {
+    if (this.el.menuMode) this.el.menuMode.classList.toggle('hidden', panel !== 'mode');
+    if (this.el.menuBot) this.el.menuBot.classList.toggle('hidden', panel !== 'bot');
+  }
+
+  showStartModal(panel = 'mode') {
+    this.showStartPanel(panel);
     this.el.startOverlay.classList.remove('hidden');
     this.el.endOverlay.classList.add('hidden');
     this.el.rulesOverlay.classList.add('hidden');
@@ -894,8 +1047,9 @@ export class GameUI {
 
     const btnChangeDiff = document.getElementById('btn-change-diff');
     if (btnChangeDiff) {
-      btnChangeDiff.textContent = isOnline ? 'Wróć do lobby online' : 'Zmień poziom';
+      btnChangeDiff.textContent = isOnline ? 'Nie, wróć do lobby' : 'Nie, wróć do menu';
     }
+    this.setRematchState({ myVote: false, oppVote: false, opponentName });
 
     this.el.statTime.textContent = formatTime(elapsedMs);
     this.el.statScore.textContent = `${playerDone} : ${botDone}`;
@@ -906,6 +1060,31 @@ export class GameUI {
 
   hideEndModal() {
     this.el.endOverlay.classList.add('hidden');
+  }
+
+  setRematchState({ myVote = false, oppVote = false, opponentName = 'Przeciwnik' } = {}) {
+    const st = this.el.rematchStatus;
+    const btn = this.el.btnPlayAgain;
+    if (!st || !btn) return;
+    if (myVote) {
+      st.textContent = oppVote ? 'Obaj gracze się zgodzili — startujemy!' : `Czekam na decyzję: ${opponentName}…`;
+      st.classList.remove('hidden');
+      st.classList.toggle('is-opponent-ready', false);
+      btn.disabled = true;
+      btn.textContent = 'Czekam na rywala…';
+    } else if (oppVote) {
+      st.textContent = `${opponentName} chce rewanżu!`;
+      st.classList.remove('hidden');
+      st.classList.toggle('is-opponent-ready', true);
+      btn.disabled = false;
+      btn.textContent = 'Tak, rewanż!';
+    } else {
+      st.textContent = '';
+      st.classList.add('hidden');
+      st.classList.remove('is-opponent-ready');
+      btn.disabled = false;
+      btn.textContent = 'Tak, rewanż!';
+    }
   }
 
   launchConfetti() {

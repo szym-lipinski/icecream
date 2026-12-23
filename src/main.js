@@ -109,6 +109,7 @@ let onlineStartServerTs = 0;
 let game = null;
 let bot = null;
 let online = null;
+let lastOppRematchVote = false;
 
 function clearSelection() {
   selection.hand = [];
@@ -252,6 +253,21 @@ function applyOnlineState(state) {
       : null;
   game.stats.playerSwaps = mySideState.swaps || 0;
   game.stats.botSwaps = oppSideState.swaps || 0;
+
+  // Rematch / new-round votes (a new round starts only when both players agree)
+  const votes = state.rematch || {};
+  const myVote = Boolean(votes[`p${online.me}`]);
+  const oppVote = Boolean(votes[online.me === 1 ? 'p2' : 'p1']);
+  if (oppVote && !lastOppRematchVote && !myVote) {
+    ui.showToast(
+      state.status === 'finished'
+        ? `${online.getOpponentName()} chce rewanżu!`
+        : `${online.getOpponentName()} proponuje nową rundę (kliknij „Nowa runda”)`,
+      3200
+    );
+  }
+  lastOppRematchVote = oppVote;
+  ui.setRematchState({ myVote, oppVote, opponentName: online.getOpponentName() });
 
   onlineStartServerTs = state.startedAt || 0;
   if (state.status === 'playing' && online.allHere) {
@@ -660,7 +676,7 @@ async function startNewBotGame(difficulty = selectedDifficulty) {
   renderNow();
 }
 
-async function openStartScreen() {
+async function openStartScreen(panel = 'mode') {
   if (online.active || online.searching) {
     await online.leaveRoom();
   }
@@ -670,7 +686,7 @@ async function openStartScreen() {
   game.reset(selectedDifficulty, false);
   const diffCfg = BOT_CONFIGS[selectedDifficulty] || BOT_CONFIGS.medium;
   ui.updateBestTimeDisplay(loadBestTime(selectedDifficulty), diffCfg.label);
-  ui.showStartModal();
+  ui.showStartModal(panel);
   renderNow();
 }
 
@@ -691,12 +707,23 @@ startNickInput?.addEventListener('input', (e) => syncNicknameInputs(e.target.val
 lobbyNickInput?.addEventListener('input', (e) => syncNicknameInputs(e.target.value, lobbyNickInput));
 
 // Start & Online Lobby listeners
+// Mode menu: first choose bot vs real person, then the dedicated screen
+document.getElementById('btn-mode-bot').addEventListener('click', () => {
+  syncNicknameInputs(startNickInput?.value || '', null);
+  sound.ensureContext();
+  ui.showStartPanel('bot');
+});
+
+document.getElementById('btn-bot-back').addEventListener('click', () => {
+  ui.showStartPanel('mode');
+});
+
 document.getElementById('btn-play').addEventListener('click', () => {
   syncNicknameInputs(startNickInput?.value || '', null);
   startNewBotGame(selectedDifficulty);
 });
 
-document.getElementById('btn-open-online').addEventListener('click', () => {
+document.getElementById('btn-mode-online').addEventListener('click', () => {
   syncNicknameInputs(startNickInput?.value || '', null);
   bot.stop();
   stopTimer();
@@ -755,10 +782,16 @@ document.getElementById('btn-save-firebase').addEventListener('click', () => {
   online.openLobby('Konfiguracja Firebase zapisana! Wybierz tryb gry online.');
 });
 
+async function voteOnlineRematch() {
+  const res = await online.requestRematch();
+  if (res.ok && !res.started && online.allHere) {
+    ui.showToast(`Wysłano propozycję — czekam na zgodę: ${online.getOpponentName()}`, 2600);
+  }
+}
+
 document.getElementById('btn-play-again').addEventListener('click', () => {
   if (online.active) {
-    ui.hideEndModal();
-    online.requestNewRound();
+    voteOnlineRematch();
   } else {
     startNewBotGame(selectedDifficulty);
   }
@@ -777,7 +810,7 @@ document.getElementById('btn-change-diff').addEventListener('click', async () =>
 
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (online.active) {
-    online.requestNewRound();
+    voteOnlineRematch();
   } else {
     startNewBotGame(selectedDifficulty);
   }

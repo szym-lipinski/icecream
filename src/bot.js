@@ -14,7 +14,6 @@ export const BOT_CONFIGS = {
     playerGraceMs: 620,
     memoryChance: 0.65,
     maxSwap: 1,
-    avoidsFlippedRanks: false,
     missBestChance: 0.18,
   },
   medium: {
@@ -30,7 +29,6 @@ export const BOT_CONFIGS = {
     playerGraceMs: 440,
     memoryChance: 0.9,
     maxSwap: 2,
-    avoidsFlippedRanks: true,
     missBestChance: 0.06,
   },
   hard: {
@@ -46,7 +44,6 @@ export const BOT_CONFIGS = {
     playerGraceMs: 280,
     memoryChance: 1.0,
     maxSwap: 2,
-    avoidsFlippedRanks: true,
     missBestChance: 0.0,
   },
 };
@@ -126,7 +123,11 @@ export class IcecreamBot {
 
       const cfg = this.getConfig();
       const sincePlayerSwap = Date.now() - (this.game.lastPlayerSwapAt || 0);
-      if (this.side === 'bot' && this.game.lastPlayerSwapAt > 0 && sincePlayerSwap < cfg.playerGraceMs) {
+      if (
+        this.side === 'bot' &&
+        this.game.lastPlayerSwapAt > 0 &&
+        sincePlayerSwap < cfg.playerGraceMs
+      ) {
         this.scheduleNext(cfg.playerGraceMs - sincePlayerSwap + 120);
         return;
       }
@@ -177,7 +178,7 @@ export class IcecreamBot {
     }
   }
 
-  getOtherPileClaims(excludeIndex, flippedRanks) {
+  getOtherPileClaims(excludeIndex) {
     const claims = new Map();
     for (let i = 0; i < PILES_PER_PLAYER; i++) {
       if (i === excludeIndex) continue;
@@ -187,7 +188,6 @@ export class IcecreamBot {
       if (!memRanks) continue;
       const counts = new Map();
       for (const r of memRanks) {
-        if (flippedRanks.has(r)) continue;
         counts.set(r, (counts.get(r) || 0) + 1);
       }
       let bestRank = null;
@@ -206,13 +206,10 @@ export class IcecreamBot {
     return claims;
   }
 
-  evaluateRanks(handCards, tableCards, pileIndex, flippedRanks, cfg) {
+  evaluateRanks(handCards, tableCards, pileIndex) {
     const handCounts = countRanks(handCards);
-    const otherClaims = this.getOtherPileClaims(pileIndex, flippedRanks);
+    const otherClaims = this.getOtherPileClaims(pileIndex);
 
-    // Count available table cards per rank:
-    // - fullTableCounts includes all table cards (allowed when completing 4-of-a-kind!)
-    // - nonTabooTableCounts excludes cards this bot just threw onto the table itself
     const fullTableCounts = countRanks(tableCards);
     const nonTabooTableCounts = new Map();
     for (const c of tableCards) {
@@ -222,26 +219,22 @@ export class IcecreamBot {
     }
 
     let maxInHand = 0;
-    for (const [r, c] of handCounts.entries()) {
-      if (!flippedRanks.has(r) && c > maxInHand) maxInHand = c;
+    for (const c of handCounts.values()) {
+      if (c > maxInHand) maxInHand = c;
     }
 
     const candidateRanks = new Set([...handCounts.keys(), ...fullTableCounts.keys()]);
     const scored = [];
 
     for (const rank of candidateRanks) {
-      const isFlipped = flippedRanks.has(rank);
-      if (isFlipped && cfg.avoidsFlippedRanks) continue;
-
       const inHand = handCounts.get(rank) || 0;
       const rawInTable = fullTableCounts.get(rank) || 0;
-      const completesFour = !isFlipped && inHand + rawInTable >= 4;
+      const completesFour = inHand + rawInTable >= 4;
       const inTable = completesFour ? rawInTable : nonTabooTableCounts.get(rank) || 0;
       const total = Math.min(4, inHand + inTable);
       const claimStrength = otherClaims.get(rank) || 0;
 
-      // Key anti-loop scoring: 2 already in hand (2+0) MUST score higher than 1 in hand + 1 on table (1+1),
-      // so the bot never breaks an existing pair to chase a singleton on the table!
+      // Key anti-loop scoring: 2 already in hand (2+0) scores higher than 1 in hand + 1 on table (1+1)
       let score = 0;
       if (total === 4) score += 1000;
       score += total * 42;
@@ -249,13 +242,12 @@ export class IcecreamBot {
       if (inTable > 0 && inHand > 0 && total > maxInHand) {
         score += 18;
       }
-      if (isFlipped) score -= 500;
       if (claimStrength >= inHand && total < 4) {
         score -= claimStrength * 16;
       }
       score += this.rng() * 2;
 
-      scored.push({ rank, inHand, inTable, total, score, isFlipped, completesFour });
+      scored.push({ rank, inHand, inTable, total, score, completesFour });
     }
 
     scored.sort((a, b) => b.score - a.score);
@@ -265,18 +257,18 @@ export class IcecreamBot {
   /**
    * Checks whether pile (using remembered ranks) has a genuine strictly-improving swap with the current table.
    */
-  memorizedPileHasImprovingMatch(memRanks, flippedRanks, cfg) {
+  memorizedPileHasImprovingMatch(memRanks, cfg) {
     if (!memRanks) return false;
     const memCounts = new Map();
     let maxInMem = 0;
-    let hasSingletonOrDead = false;
+    let hasSingleton = false;
     for (const r of memRanks) {
       const next = (memCounts.get(r) || 0) + 1;
       memCounts.set(r, next);
     }
-    for (const [r, c] of memCounts.entries()) {
-      if (!flippedRanks.has(r) && c > maxInMem) maxInMem = c;
-      if (flippedRanks.has(r) || c === 1) hasSingletonOrDead = true;
+    for (const c of memCounts.values()) {
+      if (c > maxInMem) maxInMem = c;
+      if (c === 1) hasSingleton = true;
     }
     if (maxInMem === 4) return true;
 
@@ -289,9 +281,8 @@ export class IcecreamBot {
     }
 
     for (const [r, inMem] of memCounts.entries()) {
-      if (cfg.avoidsFlippedRanks && flippedRanks.has(r)) continue;
       const rawTable = fullTableCounts.get(r) || 0;
-      if (!flippedRanks.has(r) && inMem + rawTable >= 4) return true;
+      if (inMem + rawTable >= 4) return true;
       const usableTable = nonTabooCounts.get(r) || 0;
       if (usableTable <= 0) continue;
       const potential = Math.min(4, inMem + usableTable);
@@ -299,12 +290,12 @@ export class IcecreamBot {
       const gained = Math.min(usableTable, 4 - inMem, swapCap);
       const newCount = inMem + gained;
       if (newCount > maxInMem) return true;
-      if (potential > maxInMem && hasSingletonOrDead) return true;
+      if (potential > maxInMem && hasSingleton) return true;
     }
     return false;
   }
 
-  chooseNextPileToPick(flippedRanks, cfg) {
+  chooseNextPileToPick(cfg) {
     const unflipped = this.game.piles[this.side].filter((p) => !p.flipped);
     if (unflipped.length === 0) return null;
 
@@ -319,8 +310,7 @@ export class IcecreamBot {
     this.forcedNextPile = null;
 
     const tableCounts = countRanks(this.game.table);
-    const tableIsFourOfAKind =
-      isPileComplete(this.game.table) && !flippedRanks.has(this.game.table[0].rank);
+    const tableIsFourOfAKind = isPileComplete(this.game.table);
 
     let bestPile = null;
     let bestScore = -Infinity;
@@ -344,7 +334,6 @@ export class IcecreamBot {
           score = maxGroup === 4 ? 1200 : 600 - maxGroup * 40 + this.rng() * 10;
         }
       } else if (!memRanks) {
-        // Always inspect unknown stacks before revisiting stalled known ones
         score = 160 + this.rng() * 20;
       } else {
         const memCounts = new Map();
@@ -352,16 +341,15 @@ export class IcecreamBot {
           memCounts.set(r, (memCounts.get(r) || 0) + 1);
         }
 
-        const hasMatch = this.memorizedPileHasImprovingMatch(memRanks, flippedRanks, cfg);
+        const hasMatch = this.memorizedPileHasImprovingMatch(memRanks, cfg);
         let pileBest = -20;
 
         for (const [r, inMem] of memCounts.entries()) {
-          if (cfg.avoidsFlippedRanks && flippedRanks.has(r)) continue;
           const onTable = tableCounts.get(r) || 0;
           let rScore = 0;
-          if (inMem === 4 && !flippedRanks.has(r)) rScore = 1100;
-          else if (onTable === 3 && inMem >= 1 && !flippedRanks.has(r)) rScore = 980;
-          else if (inMem + onTable >= 4 && !flippedRanks.has(r)) rScore = 700;
+          if (inMem === 4) rScore = 1100;
+          else if (onTable === 3 && inMem >= 1) rScore = 980;
+          else if (inMem + onTable >= 4) rScore = 700;
           else if (hasMatch && onTable > 0) rScore = 200 + inMem * 35 + onTable * 25;
           else rScore = inMem * 10;
           if (rScore > pileBest) pileBest = rScore;
@@ -410,21 +398,19 @@ export class IcecreamBot {
     this.syncTableAndOpponentState();
 
     const cfg = this.getConfig();
-    const flippedRanks = this.game.getFlippedRanks();
     const activePile = this.game.getActivePile(this.side);
     const unflippedPiles = this.game.piles[this.side].filter((p) => !p.flipped);
 
-    // 1) If no pile in hand, pick one up (unless all stacks were already checked for this exact table and we already churned!)
+    // 1) If no pile in hand, pick one up
     if (!activePile) {
       this.pendingWinningSwapArmed = false;
 
       const anyUrgentMove = unflippedPiles.some((p) => {
         const mem = this.memory[p.index];
-        if (!mem) return true; // uninspected stack
-        return this.memorizedPileHasImprovingMatch(mem, flippedRanks, cfg);
+        if (!mem) return true;
+        return this.memorizedPileHasImprovingMatch(mem, cfg);
       });
-      const tableIsQuad =
-        isPileComplete(this.game.table) && !flippedRanks.has(this.game.table[0].rank);
+      const tableIsQuad = isPileComplete(this.game.table);
       const maxChurnsWithoutOpponent = Math.max(1, unflippedPiles.length);
 
       if (!anyUrgentMove && !tableIsQuad && this.churnsSinceOpponentSwap >= maxChurnsWithoutOpponent) {
@@ -432,7 +418,7 @@ export class IcecreamBot {
         return randBetween(cfg.churnWaitMs[0], cfg.churnWaitMs[1], this.rng);
       }
 
-      const targetIdx = this.chooseNextPileToPick(flippedRanks, cfg);
+      const targetIdx = this.chooseNextPileToPick(cfg);
       if (targetIdx === null) return 600;
 
       const targetPile = this.game.getPile(this.side, targetIdx);
@@ -465,7 +451,6 @@ export class IcecreamBot {
       return randBetween(cfg.thinkDelayMs[0], cfg.thinkDelayMs[1], this.rng);
     }
 
-    // Always keep accurate memory of the stack currently held in hand
     this.rememberPile(activePile.index, activePile.cards, true);
     this.checkedForCurrentTable.add(activePile.index);
 
@@ -484,7 +469,7 @@ export class IcecreamBot {
     }
 
     // 2.5) Special rule: 4 identical cards on the table -> ALWAYS take all 4 into the current stack!
-    if (isPileComplete(this.game.table) && !flippedRanks.has(this.game.table[0].rank)) {
+    if (isPileComplete(this.game.table)) {
       const hIdx = [0, 1, 2, 3];
       const tIdx = [0, 1, 2, 3];
 
@@ -517,7 +502,7 @@ export class IcecreamBot {
     const tableCountsNow = countRanks(this.game.table);
     const handCounts = countRanks(activePile.cards);
     for (const [tRank, tCount] of tableCountsNow.entries()) {
-      if (tCount === 3 && !flippedRanks.has(tRank) && !handCounts.has(tRank)) {
+      if (tCount === 3 && !handCounts.has(tRank)) {
         const knownMatch = unflippedPiles.find(
           (p) =>
             p.index !== activePile.index &&
@@ -538,9 +523,7 @@ export class IcecreamBot {
     const scoredRanks = this.evaluateRanks(
       activePile.cards,
       this.game.table,
-      activePile.index,
-      flippedRanks,
-      cfg
+      activePile.index
     );
 
     let chosen = scoredRanks[0] || null;
@@ -554,8 +537,8 @@ export class IcecreamBot {
     }
 
     let currentBestInHand = 0;
-    for (const [r, c] of handCounts.entries()) {
-      if (!flippedRanks.has(r) && c > currentBestInHand) currentBestInHand = c;
+    for (const c of handCounts.values()) {
+      if (c > currentBestInHand) currentBestInHand = c;
     }
 
     if (chosen && chosen.inTable > 0 && chosen.inHand > 0) {
@@ -567,19 +550,15 @@ export class IcecreamBot {
         }
       }
 
-      // Only give away cards from strictly smaller groups (or dead cards) so we NEVER break an existing pair for another pair!
+      // Discard cards from smallest groups first (singletons before pairs)
       const giveCandidates = [];
       for (let i = 0; i < activePile.cards.length; i++) {
         const card = activePile.cards[i];
         if (card.rank === chosen.rank) continue;
-        const isDead = flippedRanks.has(card.rank) ? 1 : 0;
         const groupSize = handCounts.get(card.rank) || 1;
-        giveCandidates.push({ index: i, isDead, groupSize, tie: this.rng() });
+        giveCandidates.push({ index: i, groupSize, tie: this.rng() });
       }
-      // Dead cards first, then singletons (groupSize=1), then pairs (groupSize=2)
-      giveCandidates.sort(
-        (a, b) => b.isDead - a.isDead || a.groupSize - b.groupSize || a.tie - b.tie
-      );
+      giveCandidates.sort((a, b) => a.groupSize - b.groupSize || a.tie - b.tie);
 
       const effectiveMaxSwap =
         chosen.inTable >= 3 && chosen.inHand >= 1 ? 4 : cfg.maxSwap;
@@ -588,17 +567,9 @@ export class IcecreamBot {
       const targetPotential = Math.min(4, chosen.inHand + tableIndices.length);
       const maxGivenGroup =
         rawSwapCount > 0
-          ? Math.max(
-              ...giveCandidates
-                .slice(0, rawSwapCount)
-                .map((c) => (c.isDead ? 0 : c.groupSize))
-            )
+          ? Math.max(...giveCandidates.slice(0, rawSwapCount).map((c) => c.groupSize))
           : 0;
 
-      // Strict monotonic hand progress (eliminates all 2+0 <-> 1+1 and 2+2 ping-pong loops!):
-      // - either directly raises the best matching group size in hand (1->2, 2->3, 3->4, 1->4),
-      // - OR steps 1->2 on Easy (maxSwap=1) when >=2 matching cards already sit on the table (targetPotential > currentBestInHand)
-      //   by discarding only a dead/singleton card.
       const isStrictUpgrade =
         newChosenCount === 4 ||
         (newChosenCount > currentBestInHand && newChosenCount > maxGivenGroup) ||
@@ -640,13 +611,13 @@ export class IcecreamBot {
       }
     }
 
-    // 4) No improving match on this stack: check if another unflipped stack hasn't been checked yet or has an improving match!
+    // 4) No improving match on this stack: inspect any unchecked or matching stack first
     this.pendingWinningSwapArmed = false;
     const betterOrUncheckedOther = unflippedPiles.find((p) => {
       if (p.index === activePile.index) return false;
       const mem = this.memory[p.index];
       if (!mem) return true;
-      if (this.memorizedPileHasImprovingMatch(mem, flippedRanks, cfg)) return true;
+      if (this.memorizedPileHasImprovingMatch(mem, cfg)) return true;
       return !this.checkedForCurrentTable.has(p.index);
     });
 
@@ -657,8 +628,7 @@ export class IcecreamBot {
       return randBetween(cfg.putDownDelayMs[0], cfg.putDownDelayMs[1], this.rng);
     }
 
-    // 5) All unflipped stacks were checked for this table state and none can improve.
-    // Allow at most 1 churn per unflipped stack while waiting on the opponent, and NEVER take back a taboo card!
+    // 5) Allow at most 1 churn per unflipped stack while waiting on the opponent
     const maxChurnsWithoutOpponent = Math.max(1, unflippedPiles.length);
     if (this.churnsSinceOpponentSwap >= maxChurnsWithoutOpponent) {
       this.game.putDownPile(this.side);
@@ -672,18 +642,17 @@ export class IcecreamBot {
     let giveCandidates = [];
     for (let i = 0; i < activePile.cards.length; i++) {
       const card = activePile.cards[i];
-      const isDead = flippedRanks.has(card.rank);
       const count = handCounts.get(card.rank) || 0;
-      if (isDead || card.rank !== keepRank) {
+      if (card.rank !== keepRank) {
         giveCandidates.push({
           index: i,
-          priority: isDead ? 3 : count === 1 ? 2 : 1,
+          priority: count === 1 ? 2 : 1,
           tie: this.rng(),
         });
       }
     }
 
-    // Break symmetrical deadlocks (e.g. both players holding 2 cards of the same rank for many turns)
+    // Break symmetrical deadlocks if stalled for several cycles
     if (giveCandidates.length === 0 || (this.stagnation >= 5 && activePile.cards.length > 0)) {
       const shuffled = shuffle([0, 1, 2, 3], this.rng);
       giveCandidates = [{ index: shuffled[0], priority: 1, tie: 0 }];
@@ -697,13 +666,10 @@ export class IcecreamBot {
     if (tableCandidates.length === 0) {
       tableCandidates = shuffle([0, 1, 2, 3], this.rng);
     }
+    // Avoid breaking pairs/triples on the table when churning 1 card
     tableCandidates.sort((a, b) => {
       const aRank = this.game.table[a].rank;
       const bRank = this.game.table[b].rank;
-      const aDead = flippedRanks.has(aRank) ? 1 : 0;
-      const bDead = flippedRanks.has(bRank) ? 1 : 0;
-      if (aDead !== bDead) return aDead - bDead;
-      // Avoid breaking pairs/triples on the table when churning 1 card
       return (churnTableCounts.get(aRank) || 1) - (churnTableCounts.get(bRank) || 1);
     });
 
@@ -733,7 +699,6 @@ export class IcecreamBot {
       if (res.completedNow) {
         return randBetween(cfg.flipDelayMs[0], cfg.flipDelayMs[1], this.rng);
       }
-      // Put down after churning if other stacks remain so we rotate cleanly instead of churning the same stack twice
       if (unflippedPiles.length > 1) {
         this.game.putDownPile(this.side);
       }
